@@ -166,6 +166,40 @@ export function iconNames(registry: Record<string, unknown>) {
   return { names, directional };
 }
 
+/** decky-loader's right-stick gamepad source lookup (frontend/src/rightStickNavigationLogic.ts); runs in the page and in tests. */
+export function findRightStickGamepadSource(steamUI: unknown): unknown {
+  const nav = (steamUI as { NavigationManager?: Record<string, unknown> } | null | undefined)?.NavigationManager;
+  if (
+    !nav ||
+    typeof nav.OnButtonDown !== "function" ||
+    typeof nav.OnButtonUp !== "function" ||
+    typeof nav.GetActiveContext !== "function" ||
+    !Array.isArray(nav.m_rgGamepadInputSources)
+  ) return null;
+  const physical = nav.m_rgGamepadInputSources.find(
+    (s) => s && typeof (s as Record<string, unknown>).HandleControllerInputMessages === "function",
+  );
+  let proto = physical ? Object.getPrototypeOf(physical) : null;
+  while (proto && proto !== Object.prototype) {
+    if (
+      Object.prototype.hasOwnProperty.call(proto, "SetSourceType") &&
+      Object.prototype.hasOwnProperty.call(proto, "SetRepeatAllowed") &&
+      Object.prototype.hasOwnProperty.call(proto, "OnButtonDown") &&
+      Object.prototype.hasOwnProperty.call(proto, "OnButtonUp") &&
+      typeof proto.constructor === "function"
+    ) {
+      const Base = proto.constructor as new () => Record<string, unknown>;
+      const input = new Base();
+      return typeof input?.RegisterForGamepadButtonDown === "function" &&
+        typeof input?.RegisterForGamepadButtonUp === "function"
+        ? Base
+        : null;
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+  return null;
+}
+
 const PROBE = (files: string[], isVite: boolean, extrasOnly = false) => `(async (files, manifest, isVite, extrasOnly) => {
   window.__stubInert = true;
   const out = {
@@ -182,6 +216,7 @@ const PROBE = (files: string[], isVite: boolean, extrasOnly = false) => `(async 
   // Finder results are recorded by identity, so it does not matter how a finder searched.
   const fingerprint = ${fingerprint};
   const iconNames = ${iconNames};
+  const findRightStickGamepadSource = ${findRightStickGamepadSource};
   const where = new Map(), moduleIds = new Map();
   for (const [id, m] of W.scan) {
     if (!m || (typeof m !== "object" && typeof m !== "function")) continue;
@@ -248,6 +283,8 @@ const PROBE = (files: string[], isVite: boolean, extrasOnly = false) => `(async 
   // Not copied on purpose: filepicker/patches/library.ts's m_history store search is commented out of patches/index.ts.
   check("vr-dashboard-bar: bar button", () => W.findVar((e) => e?.render?.toString()?.includes("VRDashboardBarSmallButtonActive")));
   check("vr-dashboard-bar: bar component", () => W.findVar((e) => /vrLocation==[\`"]dashboard-bar[\`"]/.test(e?.type?.toString?.() ?? "")));
+  // ActiveWindowInstance / MenuStore / CompositionStateStore focus checks need Gaming Mode and stay static-only in decky_watch.py.
+  check("right-stick-navigation: gamepad input source", () => findRightStickGamepadSource(window.SteamUIStore));
   // Vite/Rolldown tree-shakes CSS class modules out of JS; on ES modules @decky/ui 5 supplies the loader's class lists.
   if (!isVite) {
     const { findClassModule } = await import("/probe/class-mapper.js");

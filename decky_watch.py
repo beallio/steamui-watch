@@ -22,7 +22,7 @@ from typing import NamedTuple
 from css_mappings import BRANCHES, download_sources, extract_class_modules, fetch_manifest
 from vite_css import is_vite_bundle
 
-LOADER = "decky-loader 69b6080e05d0d8ee02b2a9c0ca1a8e194a5535f0"
+LOADER = "decky-loader a7cd2364ce60ff113ba5194913d8418b8e152da9"
 
 type Text = str | re.Pattern[str]
 
@@ -108,6 +108,16 @@ FINDERS = (
     code(LOADER, "stable boot: IconsModule", name("ABXYButton"), name("VR"), webpack_only=True),
     code(LOADER, "vr-dashboard-bar: bar button", "VRDashboardBarSmallButtonActive"),
     code(LOADER, "vr-dashboard-bar: bar component", re.compile(r'vrLocation==[`"]dashboard-bar[`"]')),
+    code(LOADER, "right-stick-navigation: gamepad input source",
+         name("SteamUIStore"), name("NavigationManager"), name("m_rgGamepadInputSources"),
+         name("HandleControllerInputMessages"), name("SetSourceType"), name("SetRepeatAllowed"),
+         name("RegisterForGamepadButtonDown"), name("RegisterForGamepadButtonUp")),
+    code(LOADER, "right-stick-navigation: focus and composition",
+         name("ActiveWindowInstance"), name("BIsGamepadInputSuppressed"),
+         name("IsGamepadUIWindow"), name("IsMainGamepadUIWindow"), name("IsGamepadUIOverlayWindow"),
+         name("IsSideMenuInteractable"), name("GetShowingGlobalModal"), name("BIsOverlayPath"),
+         name("CompositionStateStore"), name("GetCompositionState"),
+         name("GetCurrentlyFocusedAppidSubscribableValue")),
 )
 
 

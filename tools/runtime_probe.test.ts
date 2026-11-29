@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { cdp, fingerprint, iconNames, isExtraPassing, isViteHtml } from "./runtime_probe";
+import { cdp, findRightStickGamepadSource, fingerprint, iconNames, isExtraPassing, isViteHtml } from "./runtime_probe";
 
 type Socket = Bun.ServerWebSocket<undefined>;
 
@@ -71,6 +71,42 @@ test("Steam icon names are sorted and directional names use the shared source ru
     names: ["Arrow", "Spinner"],
     directional: ["Arrow"],
   });
+});
+
+test("findRightStickGamepadSource locates and constructs the synthetic gamepad input base", () => {
+  class BaseSource {
+    SetSourceType() {}
+    SetRepeatAllowed() {}
+    OnButtonDown() {}
+    OnButtonUp() {}
+    RegisterForGamepadButtonDown() {}
+    RegisterForGamepadButtonUp() {}
+  }
+  class PhysicalSource extends BaseSource {
+    HandleControllerInputMessages() {}
+  }
+  const makeUI = (sources: unknown[]) => ({
+    NavigationManager: {
+      OnButtonDown() {},
+      OnButtonUp() {},
+      GetActiveContext() {},
+      m_rgGamepadInputSources: sources,
+    },
+  });
+  expect(findRightStickGamepadSource(makeUI([{}, new PhysicalSource()]))).toBe(BaseSource);
+  expect(findRightStickGamepadSource(makeUI([{}]))).toBeNull();
+  expect(findRightStickGamepadSource({})).toBeNull();
+
+  class MissingRegister {
+    SetSourceType() {}
+    SetRepeatAllowed() {}
+    OnButtonDown() {}
+    OnButtonUp() {}
+  }
+  class PhysicalMissingRegister extends MissingRegister {
+    HandleControllerInputMessages() {}
+  }
+  expect(findRightStickGamepadSource(makeUI([new PhysicalMissingRegister()]))).toBeNull();
 });
 
 test("ES-module client detection matches decky-loader's script[type=module][src*=library.js]", () => {

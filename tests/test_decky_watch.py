@@ -60,6 +60,32 @@ class MissingTest(unittest.TestCase):
                 self.assertEqual([finder.name for finder, _ in failures],
                                  ["toaster: NotificationStore removal methods"])
 
+    def test_right_stick_navigation_watches_gamepad_source_and_focus_surface(self):
+        right_stick = [finder for finder in FINDERS if finder.name.startswith("right-stick-navigation:")]
+        self.assertEqual(
+            [finder.name for finder in right_stick],
+            ["right-stick-navigation: gamepad input source", "right-stick-navigation: focus and composition"],
+        )
+        source_tokens = (
+            "SteamUIStore", "NavigationManager", "m_rgGamepadInputSources",
+            "HandleControllerInputMessages", "SetSourceType", "SetRepeatAllowed",
+            "RegisterForGamepadButtonDown", "RegisterForGamepadButtonUp",
+        )
+        focus_tokens = (
+            "ActiveWindowInstance", "BIsGamepadInputSuppressed",
+            "IsGamepadUIWindow", "IsMainGamepadUIWindow", "IsGamepadUIOverlayWindow",
+            "IsSideMenuInteractable", "GetShowingGlobalModal", "BIsOverlayPath",
+            "CompositionStateStore", "GetCompositionState",
+            "GetCurrentlyFocusedAppidSubscribableValue",
+        )
+        bundle = " ".join(source_tokens + focus_tokens)
+        self.assertEqual(missing([bundle], {}, right_stick), [])
+        for token, expected in (("HandleControllerInputMessages", "right-stick-navigation: gamepad input source"),
+                                ("GetCompositionState", "right-stick-navigation: focus and composition")):
+            with self.subTest(token=token):
+                failures = missing([bundle.replace(token, "RenamedMethod")], {}, right_stick)
+                self.assertEqual([finder.name for finder, _ in failures], [expected])
+
     def test_qam_hook_needs_only_the_browser_view(self):
         # tabs-hook.tsx patches QuickAccessMenuEmbedded only when the build has it.
         qam = [finder for finder in FINDERS if finder.name.startswith("tabs-hook")]
