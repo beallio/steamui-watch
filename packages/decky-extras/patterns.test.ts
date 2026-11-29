@@ -1,9 +1,7 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
+import "./test_peers";
 
 // The peers come from Steam at runtime; only the pure helpers run here.
-mock.module("react", () => ({ createElement: () => null, Fragment: Symbol.for("react.fragment"), Component: class {} }));
-mock.module("@decky/ui", () => ({}));
-mock.module("./icons", () => ({ SteamIcon: () => null }));
 const { nextSortValue, sortControls, sortLabel } = await import("./patterns");
 
 const options = [{ label: "Date", value: "date" }, { label: "Name", value: "name" }, { label: "Size", value: "size" }] as const;

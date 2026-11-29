@@ -1,29 +1,7 @@
-import { expect, mock, spyOn, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { Clock } from "./test_peers";
 
-class FakeReactComponent {
-  props: unknown;
-
-  constructor(props: unknown) {
-    this.props = props;
-  }
-}
-const Clock = function Clock() {};
-const uiIcons = { Clock };
-mock.module("react", () => ({
-  Component: FakeReactComponent,
-  Fragment: Symbol.for("react.fragment"),
-  createElement: () => null,
-  forwardRef: (component: unknown) => component,
-  useEffect: () => undefined,
-  useState: (value: unknown) => [value, () => undefined],
-}));
-mock.module("@decky/ui", () => ({
-  IconsModule: uiIcons,
-  createModuleMapping: () => new Map(),
-}));
-mock.module("./index", () => ({ findSteamValue: () => null }));
-
-// Load after the module mocks because this package's peers are supplied by Steam.
+// Load after the shared peer mocks because this package's peers are supplied by Steam.
 const {
   canRenderIcon,
   copySnippet,
