@@ -22,7 +22,7 @@ from typing import NamedTuple
 from css_mappings import BRANCHES, download_sources, extract_class_modules, fetch_manifest
 from vite_css import is_vite_bundle
 
-LOADER = "decky-loader a7cd2364ce60ff113ba5194913d8418b8e152da9"
+LOADER = "decky-loader 7a5670a5e810d857a9cac8d02aa5719c1e51e5ac"
 
 type Text = str | re.Pattern[str]
 
