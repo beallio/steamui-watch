@@ -191,6 +191,48 @@ class PipelineOutputTest(unittest.TestCase):
                 "200",
             )
 
+    def test_vite_recovers_missing_webpack_exports_on_current_and_next_build_without_stealing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            dumps = repo / "webpack"
+            dumps.mkdir()
+            for script in css_mappings.PIPELINE:
+                (repo / script).touch()
+            old = {"10": {"Button": "_button", "Label": "_label", "Taken": "_taken", "Later": "_later"},
+                   "20": {"Wrapper": "_wrap"}}
+            (dumps / "100.stable.json").write_text(json.dumps(old))
+            fps = repo / "css-fingerprints"
+            css_mappings.vite_css.save_fingerprint(fps / "webpack.json.gz", css_mappings._build_webpack_fingerprint(
+                {"a.css": "._button{padding:3px}._label{width:41px}._taken{color:blue}._later{height:21px}"
+                          "._wrap{position:absolute}"}, old, "100"
+            ))
+            retained = {"10": {"Button": "keptButton1-", "Other": "claimedKey1-"}}
+            (dumps / "150.stable.json").write_text(json.dumps(retained))
+            transition = repo / "webpack-mappings" / "150to200.json"
+            transition.parent.mkdir()
+            transition.write_text('{"new":[],"mapped":{}}')
+            (dumps / "200.stable.json").write_text(json.dumps(retained))
+            (repo / "webpack-literals").mkdir()
+            (repo / "webpack-literals" / "200.stable.json").write_text("[]")
+            css = (".newButton12-{padding:3px}.newLabel123-{width:41px}"
+                   ".claimedKey1-{color:blue}.keptButton1-{top:9px}.newWrapper1-{position:absolute}")
+            css_mappings.vite_css.save_fingerprint(fps / "stable.json.gz",
+                                                   css_mappings._build_vite_fingerprint({"a.css": css}, "200"))
+            for version, extra in (("200", ""), ("300", ".laterClass1-{height:21px}")):
+                bundle = {"a.js": "const __vite__mapDeps=()=>[];", "a.css": css + extra}
+                with (
+                    mock.patch.object(css_mappings, "fetch_manifest", return_value=(version, {})),
+                    mock.patch.object(css_mappings, "download_bundle", return_value=bundle),
+                    mock.patch.object(css_mappings, "MIN_MODULES", 1),
+                ):
+                    css_mappings.main([str(repo), "--branch", "stable", "--no-pipeline"])
+                expected = {**retained["10"], "Label": "newLabel123-"}
+                if extra:
+                    expected["Later"] = "laterClass1-"
+                self.assertEqual(json.loads((dumps / f"{version}.stable.json").read_text()),
+                                 {"10": expected, "20": {"Wrapper": "newWrapper1-"}})
+            self.assertEqual(json.loads(transition.read_text())["new"], [{"new": "20", "possible_mappings": {}}])
+
     def test_vite_shared_version_reuses_other_branch_dump(self):
         beta_dump = {"10": {"Button": "newButton12-"}}
         vite_bundle = {

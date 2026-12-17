@@ -7,6 +7,7 @@ This module matches those classes back to the previous retained dump using:
 2. Identity matching for unchanged Vite class hashes on Vite -> Vite updates.
 3. Irreversible SHA-256 fingerprints of normalized CSS rules and @keyframes (zero raw CSS saved).
 4. Iterative selector co-occurrence and module-neighborhood Jaccard propagation.
+5. Ordered rule runs bounded by already matched selectors.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +52,7 @@ _WHITESPACE = re.compile(r"\s+")
 _PSEUDO_COLON = re.compile(r"::(before|after|first-line|first-letter)\b")
 _COMBINATOR_SPACE = re.compile(r"\s*([>+~])\s*")
 _TRANSITION_EASE = re.compile(r"\bease\b")
+_INLINE_INSET = re.compile(r"(^|;)\s*inset-inline-(start|end)\s*:")
 
 _ESCAPE = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|(.))", re.S)
 _SIMPLE_ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "v": "\v", "0": "\0", "\n": ""}
@@ -308,6 +311,8 @@ def build_css_fingerprint(
     """Build an irreversible hashed CSS rule/keyframe fingerprint (stores zero raw CSS text)."""
     rules: list[list[Any]] = []
     keyframes: dict[str, str] = {}
+    physical: dict[str, str] = {}
+    splits: list[list[Any]] = []
     for filename in sorted(css_files):
         clean = _CSS_COMMENT.sub("", css_files[filename])
         for km in _KEYFRAMES_BLOCK.finditer(clean):
@@ -321,29 +326,55 @@ def build_css_fingerprint(
             keyframes[kf_name] = _hash16(json.dumps(sorted(stops), separators=(",", ":")))
 
         clean_no_kf = _KEYFRAMES_BLOCK.sub("", clean)
+        previous = None
         for match in _CSS_RULE.finditer(clean_no_kf):
             sel_group = match.group(1).strip()
             decls = _norm_decls(match.group(2), target_keyframes)
             if not decls:
+                previous = None
                 continue
             decl_str = ";".join(f"{k}:{v}" for k, v in decls)
             keys_str = ",".join(k for k, _ in decls)
+            # Keep the original hashes: a logical inset can also be present in the reference.
+            physical_str = None
+            if bundler == "vite" and "inset-inline-" in match[2]:
+                body = _INLINE_INSET.sub(lambda m: m[1] + ("left:" if m[2] == "start" else "right:"), match[2])
+                physical_str = ";".join(f"{k}:{v}" for k, v in _norm_decls(body, target_keyframes))
             for sel in sel_group.split(","):
                 sel = sel.strip()
                 found = [name for name in _CSS_CLASS.findall(sel) if name in target_classes]
                 if not found:
+                    previous = None
                     continue
                 tmpl = _CSS_CLASS.sub(lambda m: ".#" if m.group(1) in target_classes else m.group(0), sel)
                 tmpl = _PSEUDO_COLON.sub(r":\1", tmpl)
                 tmpl = _COMBINATOR_SPACE.sub(r"\1", tmpl)
                 tmpl = _WHITESPACE.sub(" ", tmpl)
-                rules.append([_hash16(f"{tmpl}|{decl_str}"), _hash16(f"{tmpl}|{keys_str}"), found])
+                fh = _hash16(f"{tmpl}|{decl_str}")
+                if physical_str is not None:
+                    physical[fh] = _hash16(f"{tmpl}|{physical_str}")
+                if bundler == "vite" and len(found) > 1:
+                    # One declaration can move to a new sibling of an otherwise unchanged child.
+                    if previous is not None:
+                        prev_tmpl, prev_found, prev_decls = previous
+                        if (tmpl == prev_tmpl and found[:-1] == prev_found[:-1] and found[-1] != prev_found[-1]
+                                and min(len(decls), len(prev_decls)) == 1 and max(len(decls), len(prev_decls)) >= 3):
+                            keys = {k for k, _ in decls} | {k for k, _ in prev_decls}
+                            if len(keys) == len(decls) + len(prev_decls):
+                                main = len(rules) - 1 if len(decls) == 1 else len(rules)
+                                splits.append([main, _hash16(f"{tmpl}|{','.join(sorted(keys))}")])
+                    previous = tmpl, found, decls
+                else:
+                    previous = None
+                rules.append([fh, _hash16(f"{tmpl}|{keys_str}"), found])
     return {
         "schema": FINGERPRINT_SCHEMA,
         "version": version,
         "bundler": bundler,
         "rules": rules,
         "keyframes": keyframes,
+        "physical": physical,
+        "splits": splits,
     }
 
 
@@ -378,6 +409,68 @@ def _index_rules(
         for pos, cls_name in enumerate(found):
             per_cls[cls_name].append((pos, n, fh, lh, idx, found))
     return per_cls, by_fh, by_lh
+
+
+def _match_rule_runs(
+    old_rules, new_fingerprint, o_cls, n_cls, o_lh, n_lh, matched: dict[str, str], used: set[str],
+) -> None:
+    """Fill holes only when the two sides agree on the whole run and every use of the class."""
+    new_rules = new_fingerprint["rules"]
+    physical = new_fingerprint.get("physical", {})
+
+    def anchors():
+        for i, (_, lh, names) in enumerate(old_rules):
+            if not all(c in matched for c in names):
+                continue
+            expected = [matched[c] for c in names]
+            positions = [j for j, found in n_lh.get(lh, ()) if found == expected]
+            if len(positions) == 1 and sum(found == names for _, found in o_lh[lh]) == 1:
+                yield i, positions[0]
+
+    votes: dict[str, list[tuple[str, bool, bool]]] = defaultdict(list)
+    for (a, b), (end, stop) in pairwise(anchors()):
+        if end - a != stop - b or end == a + 1:
+            continue
+        exact_bounds = old_rules[a][0] == new_rules[b][0] and old_rules[end][0] == new_rules[stop][0]
+        run = []
+        for i in range(a + 1, end):
+            fh, lh, old = old_rules[i]
+            nf, nl, new = new_rules[b + i - a]
+            if len(old) != len(new) or any(
+                matched[x] != y if x in matched else y in used for x, y in zip(old, new)
+            ):
+                break
+            exact = fh == nf or fh == physical.get(nf)
+            for x, y in zip(old, new):
+                if x not in matched:
+                    run.append((x, y, exact or (lh == nl and exact_bounds), exact or lh == nl))
+        else:
+            for x, y, supported, same_keys in run:
+                votes[x].append((y, supported, same_keys))
+
+    claims = Counter(y for evidence in votes.values() for y, _, _ in evidence)
+    for x, evidence in votes.items():
+        y = evidence[0][0]
+        if (y not in used and len(o_cls[x]) == len(evidence) == len(n_cls[y]) == claims[y]
+                and all(candidate == y for candidate, _, _ in evidence)
+                and any(supported for _, supported, _ in evidence)
+                and sum(not same_keys for _, _, same_keys in evidence) <= 1):
+            matched[x] = y
+            used.add(y)
+
+    # A split adds a rule, so it cannot pass the equal-length run check above.
+    splits = new_fingerprint.get("splits", [])
+    counts = Counter(lh for _, lh in splits)
+    for idx, lh in splits:
+        if counts[lh] != 1 or lh in n_lh or len(o_lh.get(lh, ())) != 1:
+            continue
+        old = o_lh[lh][0][1]
+        new = new_rules[idx][2]
+        x, y = old[-1], new[-1]
+        if (x not in matched and y not in used and len(o_cls[x]) == len(n_cls[y]) == 1
+                and [matched.get(c) for c in old[:-1]] == new[:-1]):
+            matched[x] = y
+            used.add(y)
 
 
 def match_vite_modules(
@@ -441,7 +534,7 @@ def match_vite_modules(
             matched[oks[0]] = nks[0]
             used.add(nks[0])
 
-    o_cls, _, _ = _index_rules(old_rules)
+    o_cls, _, o_lh = _index_rules(old_rules)
     n_cls, n_fh, n_lh = _index_rules(new_rules)
 
     # Stage 4: Exact unique full-signature selector matches.
@@ -584,6 +677,9 @@ def match_vite_modules(
             added += propagate(use_loose=(stage == "loose"))
             if added == 0:
                 break
+
+    if not old_syms <= matched.keys():
+        _match_rule_runs(old_rules, new_fingerprint, o_cls, n_cls, o_lh, n_lh, matched, used)
 
     # Reconstruct retained module IDs with matched hashes and preserved non-class constants.
     reconstructed: dict[str, dict[str, str]] = {}

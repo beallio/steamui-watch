@@ -6,6 +6,7 @@ writes webpack/<version>.<stable|beta>.json and webpack-literals/<version>.<stab
 """
 
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -169,13 +170,18 @@ def validate_matches(repo):
 
 
 
-def _fingerprint_matches(path, version):
-    if not path.is_file():
-        return False
+def _rolling_fingerprint(path):
     try:
-        return vite_css.load_fingerprint(path).get("version") == version
+        return vite_css.load_fingerprint(path)
     except (OSError, ValueError):
-        return False
+        return None
+
+
+def _fingerprint_matches(path, version, webpack):
+    fp = _rolling_fingerprint(path)
+    return fp is not None and fp.get("version") == version and (
+        fp.get("bundler") != "vite" or not webpack or fp.get("webpack_version") == webpack["version"]
+    )
 
 
 def _build_webpack_fingerprint(css_files, modules, version):
@@ -195,9 +201,47 @@ def _build_vite_fingerprint(css_files, version):
     )
 
 
+def _webpack_reference(repo):
+    """Keep the last pre-migration fingerprint even after both rolling snapshots have become Vite."""
+    archive = repo / FINGERPRINT_DIR / "webpack.json.gz"
+    if archive.is_file():
+        return vite_css.load_fingerprint(archive)
+
+    candidates = []
+    for suffix in BRANCHES.values():
+        path = Path(FINGERPRINT_DIR) / f"{suffix}.json.gz"
+        fp = _rolling_fingerprint(repo / path)
+        if fp is None:
+            continue
+        if fp["bundler"] != "webpack" and (repo / ".git").exists():
+            # One-time bootstrap for checkouts where the rolling file already replaced Webpack.
+            revisions = subprocess.check_output(
+                ["git", "log", "--format=%H", "--diff-filter=AM", "--", str(path)], cwd=repo, text=True
+            )
+            for rev in revisions.splitlines():
+                raw = subprocess.check_output(["git", "show", f"{rev}:{path}"], cwd=repo)
+                fp = json.loads(gzip.decompress(raw))
+                if fp["bundler"] == "webpack":
+                    break
+        if fp["bundler"] == "webpack":
+            candidates.append(fp)
+    if not candidates:
+        return None
+    fp = max(candidates, key=lambda item: int(item["version"]))
+    vite_css.save_fingerprint(archive, fp)
+    return fp
+
+
+def _dump_path(repo, version, suffix):
+    path = repo / "webpack" / f"{version}.{suffix}.json"
+    if path.is_file():
+        return path
+    other = "beta" if suffix == "stable" else "stable"
+    return repo / "webpack" / f"{version}.{other}.json"
+
+
 def _select_reference(repo, suffix):
     """Return (modules, fingerprint) for the best retained reference dump to match a Vite bundle against."""
-    webpack_dir = repo / "webpack"
     fp_dir = repo / FINGERPRINT_DIR
     other = "beta" if suffix == "stable" else "stable"
     candidates = []
@@ -209,9 +253,7 @@ def _select_reference(repo, suffix):
         fp_version = fp.get("version")
         if not isinstance(fp_version, str):
             continue
-        dump_path = webpack_dir / f"{fp_version}.{fp_suffix}.json"
-        if not dump_path.is_file():
-            dump_path = webpack_dir / f"{fp_version}.{other if fp_suffix == suffix else suffix}.json"
+        dump_path = _dump_path(repo, fp_version, fp_suffix)
         if not dump_path.is_file():
             continue
         # Prefer Vite -> Vite (identity pass + identical LightningCSS minification) over Webpack -> Vite.
@@ -222,6 +264,53 @@ def _select_reference(repo, suffix):
     candidates.sort(key=lambda item: (item[0], item[1]))
     _, _, dump_path, fp = candidates[0]
     return json.loads(dump_path.read_text(encoding="utf-8")), fp
+
+
+def _vite_js_modules(js_sources, fingerprint):
+    symbols = {c for _, _, names in fingerprint["rules"] for c in names} | set(fingerprint["keyframes"])
+    return vite_css.extract_vite_js_modules(js_sources, symbols)
+
+
+def _record_restored_modules(repo, version, suffix, restored):
+    """A cached transition won't discover modules that were absent when it was generated."""
+    previous = max((int(p.name.split(".")[0]) for p in (repo / "webpack").glob(f"*.{suffix}.json")
+                    if int(p.name.split(".")[0]) < int(version)), default=None)
+    if previous is None:
+        return
+    path = repo / "webpack-mappings" / f"{previous}to{version}.json"
+    if not path.is_file():
+        return  # The pipeline will generate this transition from the repaired dump.
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    base = json.loads(_dump_path(repo, previous, suffix).read_text(encoding="utf-8"))
+    missing = restored - base.keys() - {entry["new"] for entry in doc["new"]}
+    missing.difference_update(entry["new"] for entry in doc["mapped"].values())
+    if missing:
+        doc["new"].extend({"new": mid, "possible_mappings": {}} for mid in sorted(missing))
+        path.write_text(json.dumps(doc), encoding="utf-8")
+
+
+def _backfill_vite(repo, modules, webpack, fingerprint, js_modules):
+    old = json.loads(_dump_path(repo, webpack["version"], "stable").read_text(encoding="utf-8"))
+    fallback, stats = vite_css.match_vite_modules(old, webpack, fingerprint, js_modules)
+    claimed = {v for mod in modules.values() for v in mod.values()}
+    added = 0
+    restored = set()
+    for mid, mod in fallback.items():
+        if mid not in old:
+            continue
+        current = modules.get(mid)
+        for key, value in mod.items():
+            if (current is not None and key in current) or value in claimed or not vite_css.is_vite_hash(value):
+                continue
+            if current is None:
+                restored.add(mid)
+                current = modules[mid] = {}
+            current[key] = value
+            claimed.add(value)
+            added += 1
+    print(f"Webpack {webpack['version']}: matched {stats['matched_symbols']}/{stats['total_old_symbols']} "
+          f"symbols, recovered {added} missing exports")
+    return added, restored
 
 
 def main(argv=None):
@@ -239,13 +328,15 @@ def main(argv=None):
     if not webpack_dir.is_dir() or not all((args.mappings_repo / s).is_file() for s in PIPELINE):
         parser.error(f"{args.mappings_repo} is not a CSSLoader-Mappings checkout")
 
+    webpack = _webpack_reference(args.mappings_repo)
     for branch in args.branch or BRANCHES:
         version, fields = fetch_manifest(branch)
         suffix = BRANCHES[branch]
         name = f"{version}.{suffix}.json"
         target, literals = webpack_dir / name, literals_dir / name
         fp_path = fingerprints_dir / f"{suffix}.json.gz"
-        if target.exists() and literals.exists() and _fingerprint_matches(fp_path, version) and not args.force:
+        write_dump = not target.exists() or args.force
+        if not write_dump and literals.exists() and _fingerprint_matches(fp_path, version, webpack):
             print(f"{branch}: {name} exists, skipping")
             continue
         files = download_bundle(fields)
@@ -253,9 +344,11 @@ def main(argv=None):
         css_files = {n: text for n, text in files.items() if n.endswith(".css")}
         is_vite = False
         fingerprint = None
+        js_mods = None
+        reference = None
 
-        if target.exists() and not args.force:
-            # Keep the retained dump; backfill only the literal list and/or CSS fingerprint it predates.
+        if not write_dump:
+            # Retained bindings take precedence over anything recovered from the older snapshot.
             modules = json.loads(target.read_text(encoding="utf-8"))
             is_vite = vite_css.is_vite_bundle(js_sources)
         else:
@@ -274,19 +367,15 @@ def main(argv=None):
                             f"{branch}: Vite/Rolldown bundle needs a retained CSS fingerprint to match against"
                         )
                     ref_modules, ref_fp = ref
+                    reference = ref_fp["version"]
                     fingerprint = _build_vite_fingerprint(css_files, version)
-                    new_syms = {c for _, _, found in fingerprint["rules"] for c in found} | set(fingerprint["keyframes"])
-                    js_mods = vite_css.extract_vite_js_modules(js_sources, new_syms)
+                    js_mods = _vite_js_modules(js_sources, fingerprint)
                     modules, stats = vite_css.match_vite_modules(ref_modules, ref_fp, fingerprint, js_mods)
                     print(
                         f"{branch}: matched Vite bundle against {ref_fp['version']} "
                         f"({stats['matched_symbols']}/{stats['total_old_symbols']} symbols, "
                         f"{stats['js_anchored']} JS anchors, {stats['new_js_modules']} new JS modules)"
                     )
-            if len(modules) < MIN_MODULES:
-                raise SystemExit(f"{branch}: only {len(modules)} class modules found; parser needs an update")
-            target.write_text(json.dumps(modules), encoding="utf-8")
-            print(f"{branch}: wrote {target.name} ({len(modules)} class modules)")
 
         if fingerprint is None:
             fingerprint = (
@@ -294,6 +383,25 @@ def main(argv=None):
                 if is_vite
                 else _build_webpack_fingerprint(css_files, modules, version)
             )
+        if is_vite and webpack:
+            if reference != webpack["version"]:
+                if js_mods is None:
+                    js_mods = _vite_js_modules(js_sources, fingerprint)
+                added, restored = _backfill_vite(args.mappings_repo, modules, webpack, fingerprint, js_mods)
+                if restored:
+                    _record_restored_modules(args.mappings_repo, version, suffix, restored)
+                if added:
+                    write_dump = True
+            fingerprint["webpack_version"] = webpack["version"]
+        elif not is_vite and (not webpack or int(version) > int(webpack["version"])):
+            webpack = fingerprint
+            vite_css.save_fingerprint(fingerprints_dir / "webpack.json.gz", webpack)
+
+        if write_dump:
+            if len(modules) < MIN_MODULES:
+                raise SystemExit(f"{branch}: only {len(modules)} class modules found; parser needs an update")
+            target.write_text(json.dumps(modules), encoding="utf-8")
+            print(f"{branch}: wrote {target.name} ({len(modules)} class modules)")
         vite_css.save_fingerprint(fp_path, fingerprint)
         print(f"{branch}: wrote {FINGERPRINT_DIR}/{fp_path.name} ({len(fingerprint['rules'])} rules)")
 
