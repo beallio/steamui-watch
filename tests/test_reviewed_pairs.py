@@ -207,12 +207,16 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             self.assertIn("20", [e["new"] for e in doc["new"]])
 
             # Withdrawing the only reviewed property removes the module and its transition entry.
+            (repo / "webpack-mappings" / "200to300.json").write_text(
+                '{"new":[],"mapped":{"20":{"new":"target0","possible_mappings":{}}}}')
             reviewed_path.write_text("{}")
             self.run_main(repo, reviewed_path, bundle)
             dump = json.loads((repo / "webpack" / "200.stable.json").read_text())
             self.assertNotIn("20", dump)
             doc = json.loads((repo / "webpack-mappings" / "150to200.json").read_text())
             self.assertNotIn("20", [e["new"] for e in doc["new"]])
+            outgoing = json.loads((repo / "webpack-mappings" / "200to300.json").read_text())
+            self.assertNotIn("20", outgoing["mapped"])
 
     def test_shared_reuse_copies_reviewed_dump_and_skips_matchers(self):
         bundle = {
@@ -293,6 +297,55 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
                              {"10": {"Button": "newButton12-"}})
             bfp = vite_css.load_fingerprint(fps / "beta.json.gz")
             self.assertEqual(bfp["reviewed_applied"], {})
+            self.assertFalse((fps / "reviewed-applied.json").exists())
+
+    def test_withdrawal_repairs_companion_dump_after_branch_advances(self):
+        bundle = {
+            "a.js": "const __vite__mapDeps=()=>[];var a=`newButton12-`;",
+            "a.css": ".newButton12-{width:123px}.lostHash123-{height:4px}",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            dumps = repo / "webpack"
+            dumps.mkdir()
+            for script in css_mappings.PIPELINE:
+                (repo / script).touch()
+            old = {"10": {"Button": "_oldButton", "Lost": "_deadOld"}}
+            (dumps / "100.stable.json").write_text(json.dumps(old))
+            stale = {"10": {"Button": "newButton12-", "Lost": "lostHash123-"}}
+            (dumps / "200.stable.json").write_text(json.dumps(stale))
+            (dumps / "200.beta.json").write_text(json.dumps(stale))
+            fps = repo / "css-fingerprints"
+            fps.mkdir()
+            vite_css.save_fingerprint(fps / "webpack.json.gz", css_mappings._build_webpack_fingerprint(
+                {"a.css": "._oldButton{width:123px}"}, old, "100"))
+            old_marker = css_mappings._reviewed_marker(
+                {"200": {"10": {"Lost": {"old": "_deadOld", "new": "lostHash123-"}}}}, "200")
+            sfp = css_mappings._build_vite_fingerprint({"a.css": bundle["a.css"]}, "200")
+            sfp.update({"webpack_version": "100", "js_run_matches": 0, "block_matches": 0,
+                        "reviewed_pairs": old_marker})
+            vite_css.save_fingerprint(fps / "stable.json.gz", sfp)
+            beta_fp = css_mappings._build_vite_fingerprint({"a.css": bundle["a.css"]}, "300")
+            vite_css.save_fingerprint(fps / "beta.json.gz", beta_fp)
+            (repo / "webpack-literals").mkdir()
+            (repo / "webpack-literals" / "200.stable.json").write_text("[]")
+            (repo / "webpack-literals" / "200.beta.json").write_text("[]")
+            (fps / "reviewed-applied.json").write_text(json.dumps({
+                "200.stable": {"10": {"Lost": "lostHash123-"}},
+                "200.beta": {"10": {"Lost": "lostHash123-"}},
+            }))
+            reviewed_path = repo / "reviewed.json"
+            reviewed_path.write_text("{}")
+            with (
+                mock.patch.object(css_mappings, "REVIEWED_PAIRS", reviewed_path),
+                mock.patch.object(css_mappings, "fetch_manifest", return_value=("200", {})),
+                mock.patch.object(css_mappings, "download_bundle", return_value=bundle),
+                mock.patch.object(css_mappings, "MIN_MODULES", 1),
+            ):
+                self.assertEqual(css_mappings.main([str(repo), "--branch", "stable", "--no-pipeline"]), 0)
+            expected = {"10": {"Button": "newButton12-"}}
+            self.assertEqual(json.loads((dumps / "200.stable.json").read_text()), expected)
+            self.assertEqual(json.loads((dumps / "200.beta.json").read_text()), expected)
             self.assertFalse((fps / "reviewed-applied.json").exists())
 
     def test_new_version_reconciles_reviewed_reference_before_matching(self):
