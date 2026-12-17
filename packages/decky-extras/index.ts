@@ -73,3 +73,16 @@ export { findSteamIcon, steamIconNames, SteamIcon, IconBrowser } from "./icons";
 export type { SteamIconProps, IconBrowserProps } from "./icons";
 export { DetailRow, ListHeader } from "./patterns";
 export type { DetailItem, DetailRowProps, ListHeaderProps, SortOption } from "./patterns";
+export {
+  CSS_CLASSES_URL,
+  createCssClassesRuntime,
+  parseCssClassesManifest,
+  selectActiveCssClasses,
+} from "./cssClasses";
+export type {
+  ActiveCssClassesResult,
+  CssClassesManifest,
+  CssClassesRuntimeOptions,
+  CssRuleLike,
+  StyleSheetLike,
+} from "./cssClasses";

@@ -12,6 +12,26 @@ test("bundled finders match backtick-source Steam components", () => {
   expect(matches.RadioButton).toEqual([component]);
 });
 
+test("bundled TextTooltip and SteamUrlBuilder finders match uniquely on Rolldown shapes", () => {
+  const textTooltip = new Function(
+    "e",
+    "const {divProps:t,tooltipProps:n}=Q({...e,toolTipContent:e.toolTipContent?1:null});return jsx(On,{className:`tool-tip-source`,focusable:e.bNavStop??!!t.onClick,...t})",
+  );
+  const customTooltip = new Function(
+    "e",
+    "const {divProps:t,tooltipProps:n}=Q(e);return jsx(On,{className:`tool-tip-source`,focusable:e.bNavStop??!!t.onClick,...t})",
+  );
+  class UrlStore {
+    BuildStoreAppDlcURL() {}
+    BuildAppPointsShopURL() {}
+    BuildSteamURL() {}
+  }
+  const urlStore = new UrlStore();
+  const matches = matchExtras([["m", { textTooltip, customTooltip, UrlStore, urlStore }]], parseManifest(bundled));
+  expect(matches.TextTooltip).toEqual([textTooltip]);
+  expect(matches.SteamUrlBuilder).toEqual([urlStore]);
+});
+
 test("executable-style, misplaced and negative-only atoms are rejected", () => {
   for (const [kind, find] of [
     ["component", [[{ regex: ".*" }]]],
