@@ -9,7 +9,7 @@ New to the package? Read the [guide with examples of what to build](https://gith
 Install the immutable package tarball as a dependency (no npm login is required):
 
 ```sh
-npm install https://github.com/beallio/steamui-watch/releases/download/decky-extras-v0.6.0/beallio-decky-extras-0.6.0.tgz
+npm install https://github.com/beallio/steamui-watch/releases/download/decky-extras-v0.7.0/beallio-decky-extras-0.7.0.tgz
 ```
 
 Keep `react` and `@decky/ui` as the plugin's runtime peers. The standard Decky Rollup setup maps `react` to Steam's `SP_REACT` and `@decky/ui` to the installed Decky frontend library; bundle `@beallio/decky-extras` itself into the plugin. The supported minimum is official `@decky/ui` 4.15.1 (public `createModuleMapping`) and React 16.8 (hooks and `forwardRef`); `@decky/ui` 5.x also works. On Steam ES-module clients, the package uses `createScopeMapping` when available; official 4.x clients fall back to `createModuleMapping`. Finder text atoms support both quote styles used in Steam bundles. The package does not import a bundled copy of either peer.
@@ -113,6 +113,24 @@ import { DialogButton } from "@decky/ui";
 ```
 
 Each details item can name a Steam icon. The actions sit in one gamepad group: moving down from a column keeps the controller near the same horizontal position. Header controls show a white focus ring.
+
+### Steam CSS class candidates
+
+Plugins that style or query Steam's hashed CSS classes can resolve active class names directly from Steam's loaded `/css/` stylesheets without depending on CSS Loader:
+
+```ts
+import { createCssClassesRuntime } from "@beallio/decky-extras";
+
+const cssClasses = createCssClassesRuntime({
+  // Optional offline baseline in schema-1 decky-css-classes.json format:
+  // bundled: myBundledCssClasses,
+});
+await cssClasses.refresh();
+const sectionClass = cssClasses.get("appdetailsachievementssection.AchievementsSection");
+// Call cssClasses.dispose() on plugin unload.
+```
+
+`createCssClassesRuntime` fetches `https://beallio.github.io/steamui-watch/decky-css-classes.json` with `cache: "no-cache"`, validates schema 1 and strict CSS identifiers (`64 KiB` cap, monotonic `revision`), caches to `localStorage`, and matches candidates against active Steam `/css/` stylesheets via `selectActiveCssClasses` (cross-window safe, recursively inspects nested `@media`/`@layer` rules, and omits unmatched keys rather than returning stale hashes).
 
 ## Definitions and cache
 

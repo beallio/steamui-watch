@@ -49,6 +49,39 @@ export declare function ListHeader<T extends string = string>(props: ListHeaderP
 export type DetailItem = { icon?: string; text: React.ReactNode };
 export type DetailRowProps = { title: React.ReactNode; details?: readonly DetailItem[]; value?: React.ReactNode; actions?: React.ReactNode };
 export declare function DetailRow(props: DetailRowProps): React.ReactElement;
+export declare const CSS_CLASSES_URL: string;
+export type CssClassesManifest = { schema: 1; revision: number; classes: Record<string, string[]> };
+export type CssRuleLike = { selectorText?: unknown; cssRules?: ArrayLike<CssRuleLike> | null };
+export type StyleSheetLike = { href?: string | null; cssRules?: ArrayLike<CssRuleLike> | null };
+export type ActiveCssClassesResult = { classes: Record<string, string>; sawSteamSheets: boolean; pendingSheets: boolean };
+export type CssClassesRuntimeOptions = {
+  bundled?: unknown;
+  url?: string;
+  cacheKey?: string;
+  keys?: readonly string[];
+  styleSheets?: () => ArrayLike<StyleSheetLike> | null | undefined;
+  fetch?: typeof fetch;
+  storage?: () => Pick<Storage, "getItem" | "setItem"> | null;
+  now?: () => number;
+  setTimer?: (callback: () => void, delay: number) => unknown;
+  clearTimer?: (timer: unknown) => void;
+};
+export declare function parseCssClassesManifest(value: unknown): CssClassesManifest;
+export declare function selectActiveCssClasses(
+  candidates: Record<string, readonly string[]>,
+  styleSheets: ArrayLike<StyleSheetLike> | null | undefined,
+  options?: { keys?: readonly string[] },
+): ActiveCssClassesResult;
+export declare function createCssClassesRuntime(options?: CssClassesRuntimeOptions): {
+  get(key: string): string | null;
+  getAll(): Readonly<Record<string, string>>;
+  status(): Readonly<{ sawSteamSheets: boolean; pendingSheets: boolean; revision: number }>;
+  rescan(): boolean;
+  start(): void;
+  refresh(): Promise<boolean>;
+  subscribe(listener: () => void): () => void;
+  dispose(): void;
+};
 `;
 
 await mkdir(outdir, { recursive: true });
