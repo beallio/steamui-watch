@@ -1446,3 +1446,59 @@ def correct_block_ownership(modules, new_fingerprint, min_votes=10, share=0.9):
             break
         changes.extend(applied)
     return changes
+
+
+def apply_reviewed_pairs(modules, old_modules, entries, new_fingerprint):
+    """Apply reviewed {old, new} pairs; return (applied records, active mapping, skipped reasons)."""
+    css_classes = {c for _, _, names in new_fingerprint["rules"] for c in names}
+    used = {value: (mid, prop) for mid, props in modules.items() for prop, value in props.items()}
+    applied = []
+    active = {}
+    skipped = []
+    claims = Counter(pair["new"] for props in entries.values() for pair in props.values())
+    for mid in sorted(entries):
+        props = entries[mid]
+        for prop in sorted(props):
+            pair = props[prop]
+            new = pair["new"]
+            if old_modules.get(mid, {}).get(prop) != pair["old"]:
+                skipped.append((mid, prop, "old value differs"))
+                continue
+            if claims[new] > 1:
+                skipped.append((mid, prop, "duplicate reviewed claim"))
+                continue
+            if not is_vite_hash(new) or new not in css_classes:
+                skipped.append((mid, prop, "new hash not in CSS"))
+                continue
+            owner = used.get(new)
+            if owner is not None and owner != (mid, prop):
+                skipped.append((mid, prop, "new hash already used"))
+                continue
+            current = modules.get(mid, {})
+            before = current.get(prop)
+            if before is not None and before != new:
+                skipped.append((mid, prop, "slot already assigned"))
+                continue
+            if before == new:
+                continue
+            modules.setdefault(mid, {})[prop] = new
+            used[new] = (mid, prop)
+            applied.append((mid, prop, before, new))
+            active.setdefault(mid, {})[prop] = new
+    return applied, active, skipped
+
+
+def revert_reviewed_pairs(modules, previous):
+    """Remove values applied by an earlier reviewed file so a new file can reconcile the dump."""
+    removed = []
+    for mid, props in previous.items():
+        current = modules.get(mid)
+        if not current:
+            continue
+        for prop, value in props.items():
+            if current.get(prop) == value:
+                del current[prop]
+                removed.append((mid, prop, value))
+        if not current:
+            modules.pop(mid, None)
+    return removed
