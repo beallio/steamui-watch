@@ -24,6 +24,8 @@ CDN = "https://client-update.steamstatic.com"
 BRANCHES = {"stable": "stable", "publicbeta": "beta"}
 PIPELINE = ("webpack_id_mappings.py", "classname_mappings.py", "backport_classname_mappings.py")
 FINGERPRINT_DIR = "css-fingerprints"
+# Reviewed old->new class pairs that no matcher rule can recover, keyed by Vite client version.
+REVIEWED_PAIRS = Path(__file__).with_name("reviewed_class_pairs.json")
 # Upstream dumps hold 500+ modules; far fewer means the bundle format changed under the parser.
 MIN_MODULES = 400
 
@@ -177,11 +179,19 @@ def _rolling_fingerprint(path):
         return None
 
 
-def _fingerprint_matches(path, version, webpack):
+def _reviewed_marker(reviewed, version):
+    entries = reviewed.get(version)
+    if not entries:
+        return ""
+    return hashlib.sha256(json.dumps(entries, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+
+
+def _fingerprint_matches(path, version, webpack, reviewed_marker=""):
     fp = _rolling_fingerprint(path)
     return fp is not None and fp.get("version") == version and (
         fp.get("bundler") != "vite" or not webpack
-        or (fp.get("webpack_version") == webpack["version"] and "block_matches" in fp)
+        or (fp.get("webpack_version") == webpack["version"] and "block_matches" in fp
+            and fp.get("reviewed_pairs", "") == reviewed_marker)
     )
 
 
@@ -329,14 +339,17 @@ def main(argv=None):
         parser.error(f"{args.mappings_repo} is not a CSSLoader-Mappings checkout")
 
     webpack = _webpack_reference(args.mappings_repo)
+    reviewed_all = json.loads(REVIEWED_PAIRS.read_text(encoding="utf-8"))
     for branch in args.branch or BRANCHES:
         version, fields = fetch_manifest(branch)
         suffix = BRANCHES[branch]
         name = f"{version}.{suffix}.json"
         target, literals = webpack_dir / name, literals_dir / name
         fp_path = fingerprints_dir / f"{suffix}.json.gz"
+        reviewed_marker = _reviewed_marker(reviewed_all, version)
         write_dump = not target.exists() or args.force
-        if not write_dump and literals.exists() and _fingerprint_matches(fp_path, version, webpack):
+        if not write_dump and literals.exists() and _fingerprint_matches(
+                fp_path, version, webpack, reviewed_marker):
             print(f"{branch}: {name} exists, skipping")
             continue
         files = download_bundle(fields)
@@ -411,14 +424,21 @@ def main(argv=None):
                     restored.add(mid)
                     modules[mid] = {}
                 modules[mid][key] = value
+            reviewed = vite_css.apply_reviewed_pairs(
+                modules, webpack_modules, reviewed_all.get(version, {}), fingerprint
+            )
+            for mid, key, before, after in reviewed:
+                print(f"{branch}: applied reviewed pair {mid}.{key}: {before or '-'} -> {after}")
             if restored:
                 _record_restored_modules(args.mappings_repo, version, suffix, restored)
-            if pairs or blocks or corrections:
+            if pairs or blocks or corrections or reviewed:
                 write_dump = True
             print(f"{branch}: recovered {len(pairs)} missing exports from JS binding order, "
-                  f"{len(blocks)} from CSS blocks, {len(corrections)} ownership corrections")
+                  f"{len(blocks)} from CSS blocks, {len(corrections)} ownership corrections, "
+                  f"{len(reviewed)} reviewed pairs")
             fingerprint["js_run_matches"] = len(pairs)
             fingerprint["block_matches"] = len(blocks)
+            fingerprint["reviewed_pairs"] = reviewed_marker
             fingerprint["webpack_version"] = webpack["version"]
         elif not is_vite and (not webpack or int(version) > int(webpack["version"])):
             webpack = fingerprint

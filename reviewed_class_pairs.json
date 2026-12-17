@@ -1,0 +1,214 @@
+{
+  "1797451042": {
+    "10239": {
+      "ConfigurationHeader": {
+        "new": "tev2Q-4jZFs-",
+        "old": "_30C5ay1MxG_JNmuo0W2osH"
+      },
+      "ConfigurationName": {
+        "new": "M7Y4lgo6gPE-",
+        "old": "XPWRZeF8Tk3CZOPM9uR6"
+      }
+    },
+    "10731": {
+      "ScrollToTopButton": {
+        "new": "e8-rf3Iuvpw-",
+        "old": "_1J21tLst5SEhBPkVRT53UV"
+      },
+      "ScrollToTopButtonPosition": {
+        "new": "AV-m4-pcR3c-",
+        "old": "sG1Gf1SWuzJQ8dxDWU6DT"
+      }
+    },
+    "14718": {
+      "CapsuleImage": {
+        "new": "GxypNLhVZWE-",
+        "old": "_2xiNqpMzhZh4tVcBPD6z1W"
+      }
+    },
+    "20189": {
+      "QuickAccessNotifications": {
+        "new": "_1kAI3Rhcm7A-",
+        "old": "_2qO6xEyhSosAXsHOje_EZQ"
+      },
+      "VR": {
+        "new": "_37VVAHGVbCc-",
+        "old": "_1sOglhndXBNeMDgnPMACdB"
+      }
+    },
+    "22176": {
+      "DragHandle": {
+        "new": "cu6sgVnxu3c-",
+        "old": "IPRP2v8nPJRvTxirY9NyU"
+      }
+    },
+    "2247": {
+      "Background": {
+        "new": "QeQ6K92V-ik-",
+        "old": "yjs9mmsKYDARPUPSoBFw3"
+      },
+      "Foreground": {
+        "new": "jlNNNIYiAYQ-",
+        "old": "JgT6ZW65muFgrXnrRrXyD"
+      },
+      "Knockout": {
+        "new": "N88ag1lENrA-",
+        "old": "_3BGwJlJ63TcWND8KK0xjaH"
+      },
+      "Light": {
+        "new": "dXUGCsJI9Qw-",
+        "old": "_1LgIo8fAGnrgqGzZ7rU_9D"
+      }
+    },
+    "30557": {
+      "SuppressInteraction": {
+        "new": "X6-FM-KWRUY-",
+        "old": "_3QJwUI_iW1UsvQP3i3qSTS"
+      }
+    },
+    "33175": {
+      "RareAchievementIconGlowContainer": {
+        "new": "iDBkiENX-Ts-",
+        "old": "_2D_EJk8-jCnfqiwoKkOMVh"
+      },
+      "RareAchievementIconGlowContainerRoot": {
+        "new": "BBTroHQoCyM-",
+        "old": "_2HUbCbZUn27MliiC8gRxGB"
+      }
+    },
+    "3639": {
+      "EventOptions": {
+        "new": "elUsDdX4Q6k-",
+        "old": "_2-p7shAZYrRijpaTU9bAFR"
+      },
+      "GameIconAndName": {
+        "new": "MT95s3XfSEU-",
+        "old": "_3_xMyCJAh_Dv99KgZ54P3j"
+      },
+      "GameName": {
+        "new": "l-LiNZMxAiU-",
+        "old": "_28IqrZIgxpqkUQyhdaLDUN"
+      },
+      "HoversEnabled": {
+        "new": "kf0RX4OzpYw-",
+        "old": "_278jFDApipeB4kFsi44_F5"
+      },
+      "PartnerEventRowCapsule_MainImage": {
+        "new": "SQgIESHEBZ8-",
+        "old": "_1-W_ZQ4XyImc86SJFamGha"
+      },
+      "SettingsButton": {
+        "new": "nyk5sVqGJYg-",
+        "old": "_1eFe5VbyACJE4RVGpOWKMC"
+      }
+    },
+    "44831": {
+      "CloseButton": {
+        "new": "TlGGn2-aFiY-",
+        "old": "_1_vCR1dPfyJ7_yukwDqblf"
+      }
+    },
+    "45050": {
+      "AppDetailsHover": {
+        "new": "RY34pSt4Lzg-",
+        "old": "_38FqIwZQKW6BlRyzN66pi6"
+      },
+      "Background": {
+        "new": "_3hffuT4F3zE-",
+        "old": "rYBZBWnNW6m-N9vX0Chce"
+      },
+      "BlurContainer": {
+        "new": "MEcSBs6iwvw-",
+        "old": "_2HshOjKxsMkk2uUtP5Sp8x"
+      }
+    },
+    "48045": {
+      "FriendListInsetShadowBottom": {
+        "new": "DHv28C3kLqY-",
+        "old": "_2OoTJwlWvzvAysWOOEQaXS"
+      },
+      "FriendListInsetShadowTop": {
+        "new": "doqBDS-zTtg-",
+        "old": "_1osHa9KHOmdCDNrA232z4N"
+      }
+    },
+    "48248": {
+      "PinnedTemplateDesktop": {
+        "new": "OR2e-Tj7t1c-",
+        "old": "_1-8YObrVay-md19IJJ5mDK"
+      }
+    },
+    "50727": {
+      "NeedsInstallWarning": {
+        "new": "rIoK7f4bdjU-",
+        "old": "_279diqLoneyyPZVyctKAul"
+      }
+    },
+    "51319": {
+      "NewItemBug": {
+        "new": "_67TPdcv2584-",
+        "old": "_3EvKu7VyTGMoDtbyugKQ5H"
+      }
+    },
+    "61248": {
+      "NintendoSwitchLayoutToggle": {
+        "new": "fvpwj2-1xq4-",
+        "old": "_3Q8Vc4HcvrUZVLqnC1hTXT"
+      },
+      "NintendoSwitchLayoutToggleDesc": {
+        "new": "jJCQpVgNkVU-",
+        "old": "_3J9OdCswxSe0Vguxo8A17n"
+      }
+    },
+    "66901": {
+      "DescriptionRow": {
+        "new": "rQTrYo05cMA-",
+        "old": "UhvgnRdPkZbRLaSD8iqLd"
+      }
+    },
+    "79390": {
+      "OfflineSectionBody": {
+        "new": "_5UPRr10HRlY-",
+        "old": "_2dnxv1f3olKbOSmfSFezvJ"
+      }
+    },
+    "80100": {
+      "AchievementsOverlayContainer": {
+        "new": "Zq-h9GbGs8Y-",
+        "old": "HruWVPwIDh2FFOOH7OiSs"
+      },
+      "AchievementsPageContainer": {
+        "new": "VYkhSm5FPfE-",
+        "old": "gioyPMOZttYFcnmgLnsWf"
+      },
+      "CloseButton": {
+        "new": "gXgENsjUNSk-",
+        "old": "iYW5hWQwg14WYT4PV3xe_"
+      }
+    },
+    "84241": {
+      "Active": {
+        "new": "bLUpcMlenis-",
+        "old": "h782PaUbu8xm3afLFh83E"
+      }
+    },
+    "89279": {
+      "AddFolder": {
+        "new": "hrQdb7pKR4I-",
+        "old": "_3C0_9jaNnt5q4FIeMdf6C9"
+      }
+    },
+    "92426": {
+      "Active": {
+        "new": "RQcpt2-HN6o-",
+        "old": "_1QFFkxM5hw-43miIiylbwq"
+      }
+    },
+    "9826": {
+      "PriceCtn": {
+        "new": "kOpQrjgN2W4-",
+        "old": "_2E-mSsWtptcnk088TudSSj"
+      }
+    }
+  }
+}

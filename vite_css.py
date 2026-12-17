@@ -1446,3 +1446,26 @@ def correct_block_ownership(modules, new_fingerprint, min_votes=10, share=0.9):
             break
         changes.extend(applied)
     return changes
+
+
+def apply_reviewed_pairs(modules, old_modules, entries, new_fingerprint):
+    """Apply manually reviewed {old, new} pairs; only valid, unused Vite hashes in the new CSS."""
+    css_classes = {c for _, _, names in new_fingerprint["rules"] for c in names}
+    used = {value: (mid, prop) for mid, props in modules.items() for prop, value in props.items()}
+    applied = []
+    for mid, props in entries.items():
+        for prop, pair in props.items():
+            new = pair["new"]
+            if (old_modules.get(mid, {}).get(prop) != pair["old"]
+                    or not is_vite_hash(new) or new not in css_classes):
+                continue
+            owner = used.get(new)
+            if owner is not None and owner != (mid, prop):
+                continue
+            current = modules.setdefault(mid, {})
+            if current.get(prop) == new:
+                continue
+            applied.append((mid, prop, current.get(prop), new))
+            used[new] = (mid, prop)
+            current[prop] = new
+    return applied
