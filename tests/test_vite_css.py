@@ -105,6 +105,66 @@ class CssFingerprintTest(unittest.TestCase):
             self.assertEqual(vite_css.load_fingerprint(p1), fp)
 
 
+class MatchViteExportRunsTest(unittest.TestCase):
+    def match(self, old, current, js, *, other=None):
+        old_css = {"a.css": ".Head,.Tail,.A,.B,.C,.D,.E,.F,.G,.Inline{color:red}@keyframes Spin{to{opacity:1}}"}
+        new_css = {"a.css": ".newClass001-,.newClass002-,.newClass003-,.newClass004-,.Literal{display:block}"
+                            ".newClass001- .newClass005-{display:grid}"}
+        old_fp = vite_css.build_css_fingerprint(old_css, *vite_css.css_symbols(old_css), version="1", bundler="webpack")
+        new_fp = vite_css.build_css_fingerprint(new_css, *vite_css.css_symbols(new_css), version="2", bundler="vite")
+        return vite_css.match_vite_export_runs({"1": old}, old_fp, {"1": current, "2": other or {}}, new_fp, [js])
+
+    def test_identical_constants_anchor_a_class_without_named_exports(self):
+        old = {"Width": "168px", "Search": "A", "Padding": "12px"}
+        js = r"""let w="168px", s=`newClass002-`, p='\x312px';"""
+        self.assertEqual(self.match(old, {}, js), {("1", "Search"): "newClass002-"})
+
+    def test_declaration_edges_bound_leading_and_trailing_slots(self):
+        old = {"Duration": "800ms", "Library": "A", "Head": "Head", "Tail": "Tail", "Last": "B"}
+        current = {"Head": "newClass002-", "Tail": "newClass003-"}
+        js = "const a=`newClass001-`,b=`newClass002-`,c=`newClass003-`,d=`newClass004-`;"
+        self.assertEqual(self.match(old, current, js), {("1", "Library"): "newClass001-", ("1", "Last"): "newClass004-"})
+        # A nonliteral initializer is not proof of either end of the module.
+        self.assertEqual(self.match(old, current, js.replace("const ", "const x=f(),").replace(";", ",y=f();")), {})
+
+    def test_two_adjacent_classes_skip_inlined_matches_and_keyframe_only_names(self):
+        old = {"Head": "Head", "Images": "A", "Inline": "Inline", "Background": "B", "Animation": "Spin", "Tail": "Tail"}
+        current = {"Head": "newClass001-", "Tail": "newClass004-", "Inline": "otherClass1-"}
+        js = "var x=f(),a=`newClass001-`,b=`newClass002-`,c=`newClass003-`,d=`newClass004-`,y=g();"
+        self.assertEqual(self.match(old, current, js), {("1", "Images"): "newClass002-", ("1", "Background"): "newClass003-"})
+
+    def test_seven_possible_classes_for_two_slots_are_ambiguous(self):
+        old = {name: name for name in ("Head", "A", "B", "C", "D", "E", "F", "G", "Tail")}
+        current = {"Head": "newClass001-", "Tail": "newClass004-"}
+        js = "var a=`newClass001-`,b=`newClass002-`,c=`newClass003-`,d=`newClass004-`;"
+        self.assertEqual(self.match(old, current, js), {})
+
+    def test_disordered_split_or_duplicate_anchors_invalidate_the_module(self):
+        old = {"Head": "Head", "Missing": "A", "Tail": "Tail", "Last": "B"}
+        current = {"Head": "newClass001-", "Tail": "newClass003-", "Last": "newClass004-"}
+        for js in (
+            "var d=`newClass004-`,a=`newClass001-`,b=`newClass002-`,c=`newClass003-`;",
+            "var a=`newClass001-`,b=`newClass002-`,c=`newClass003-`;let d=`newClass004-`;",
+            "var a=`newClass001-`,b=`newClass002-`,x=f(),c=`newClass003-`,d=`newClass004-`;",
+            "var a=`newClass001-`,b=`newClass002-`,c=`newClass003-`,d=`newClass004-`;var x=`newClass001-`;",
+            "a=`newClass001-`,b=`newClass002-`,c=`newClass003-`,d=`newClass004-`;",
+        ):
+            with self.subTest(js=js):
+                self.assertEqual(self.match(old, current, js), {})
+
+    def test_rejects_used_repeated_or_non_css_slots_and_keeps_existing_bindings(self):
+        old = {"Head": "Head", "Missing": "A", "Tail": "Tail"}
+        current = {"Head": "newClass001-", "Tail": "newClass003-"}
+        js = "var a=`newClass001-`,b=`newClass002-`,c=`newClass003-`;"
+        self.assertEqual(self.match(old, current, js, other={"Taken": "newClass002-"}), {})
+        self.assertEqual(self.match(old, {**current, "Missing": "newClass004-"}, js), {})
+        self.assertEqual(self.match(old, current, js + "const x=`newClass002-`;"), {})
+        # A new child selector cannot replace an old standalone class by position alone.
+        for invalid in ("Literal", "notInCss001-", "newClass005-"):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(self.match(old, current, js.replace("newClass002-", invalid)), {})
+
+
 class MatchViteModulesTest(unittest.TestCase):
     def match_rules(self, old, new):
         def fingerprint(text, bundler):

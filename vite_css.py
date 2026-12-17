@@ -8,6 +8,7 @@ This module matches those classes back to the previous retained dump using:
 3. Irreversible SHA-256 fingerprints of normalized CSS rules and @keyframes (zero raw CSS saved).
 4. Iterative selector co-occurrence and module-neighborhood Jaccard propagation.
 5. Ordered rule runs bounded by already matched selectors.
+6. Hoisted JS bindings in the original Webpack export order.
 """
 
 from __future__ import annotations
@@ -61,6 +62,10 @@ _STR_LIT = r'(?:`(?:[^`\\$]|\\.)*`|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')'
 _KEY_PAT = r'(?:[A-Za-z_$][\w$]*|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')'
 _VAL_PAT = rf'(?:{_STR_LIT}|[A-Za-z_$][\w$]*)'
 _VAR_BIND = re.compile(rf'(?<![\w$.])([A-Za-z_$][\w$]*)\s*=\s*({_STR_LIT})(?=[,;)\s]|$)')
+_VAR_DECL = re.compile(r"(?:^|[;{}])\s*(?:var|let|const)\s+")
+_VAR_SEP = re.compile(r"\s*([,;]|$)\s*")
+# Skip simple initializers between runs, but stop at syntax we cannot delimit safely.
+_VAR_OTHER = re.compile(r"[A-Za-z_$][\w$]*\s*(?:=\s*[\w$.!+-]+(?:\((?:[\w$., !-]|\(\))*\))?)?\s*,\s*")
 _OBJ_ENTRY = rf'\s*({_KEY_PAT})\s*:\s*({_VAL_PAT})\s*'
 _OBJ_LIT = re.compile(rf'\{{((?:{_OBJ_ENTRY},)*(?:{_OBJ_ENTRY})?)\}}')
 _OBJ_ENTRY_RE = re.compile(_OBJ_ENTRY)
@@ -173,6 +178,33 @@ def extract_vite_js_modules(js_sources: Iterable[str], hashed_symbols: set[str])
                 record(entries)
 
     return modules
+
+
+def _export_runs(js_sources: Iterable[str]) -> Iterable[tuple[list[str], bool, bool]]:
+    """Yield adjacent literal bindings and whether each end is a declaration boundary."""
+    for src in js_sources:
+        for decl in _VAR_DECL.finditer(src):
+            pos = decl.end()
+            values: list[str] = []
+            at_start = True
+            while True:
+                binding = _VAR_BIND.match(src, pos)
+                sep = _VAR_SEP.match(src, binding.end()) if binding else None
+                if binding and sep:
+                    values.append(_decode_js_string(binding[2]))
+                    pos = sep.end()
+                    if sep[1] == ",":
+                        continue
+                if values:
+                    yield values, at_start, sep is not None
+                if sep:
+                    break
+                other = _VAR_OTHER.match(src, pos)
+                if not other:
+                    break
+                pos = other.end()
+                at_start = False
+                values = []
 
 
 def css_symbols(css_files: Mapping[str, str]) -> tuple[set[str], set[str]]:
@@ -722,3 +754,90 @@ def match_vite_modules(
         "new_js_modules": added_js_modules,
     }
     return reconstructed, stats
+
+
+def match_vite_export_runs(
+    old_modules: Mapping[str, Mapping[str, str]],
+    old_fingerprint: Mapping[str, Any],
+    modules: Mapping[str, Mapping[str, str]],
+    new_fingerprint: Mapping[str, Any],
+    js_sources: Iterable[str],
+) -> dict[tuple[str, str], str]:
+    """Fill gaps in Webpack export order after both the rolling and fallback matches."""
+    def selector_roles(fingerprint):
+        # Equal slot counts can hide a removal plus an insertion. Require at least
+        # one shared position in a selector with the same number of scoped classes.
+        roles: dict[str, set[tuple[int, int]]] = defaultdict(set)
+        for _, _, names in fingerprint["rules"]:
+            for i, name in enumerate(names):
+                roles[name].add((i, len(names)))
+        return roles
+
+    old_roles = selector_roles(old_fingerprint)
+    new_roles = selector_roles(new_fingerprint)
+    keyframe_only = old_fingerprint["keyframes"].keys() - old_roles.keys()
+    used = {v for mod in modules.values() for v in mod.values()}
+    counts = Counter(v for mod in old_modules.values() for v in mod.values())
+    constants = {x for x in counts if x not in old_roles and _is_css_module_value(x)}
+    runs = list(_export_runs(js_sources))
+    positions: dict[str, tuple[int, int] | None] = {}
+    for r, (values, _, _) in enumerate(runs):
+        for j, value in enumerate(values):
+            positions[value] = None if value in positions else (r, j)
+
+    proposals = {}
+    for mid, old in old_modules.items():
+        current = modules.get(mid, {})
+        if current.keys() >= old.keys():
+            continue
+        entries = [(key, x) for key, x in old.items() if x not in keyframe_only]
+        anchors = []
+        for i, (key, x) in enumerate(entries):
+            # Shared breakpoints can occur just once in JS, in an unrelated module.
+            if counts[x] != 1:
+                continue
+            if x in old_roles:
+                pos = positions.get(current[key]) if key in current else None
+            elif x in constants:
+                pos = positions.get(x)
+            else:
+                continue
+            if pos is not None:
+                anchors.append((i, *pos))
+        if len(anchors) < 2 or any(r != s or j >= k for (_, r, j), (_, s, k) in pairwise(anchors)):
+            continue
+
+        r = anchors[0][1]
+        values, at_start, at_end = runs[r]
+        if at_start:
+            anchors.insert(0, (-1, r, -1))
+        if at_end:
+            anchors.append((len(entries), r, len(values)))
+        for (a, _, b), (end, _, stop) in pairwise(anchors):
+            if end == a + 1 or stop == b + 1:
+                continue
+            # Skip inlined matches and absent constants. A shared constant in the
+            # run must still line up, even though it cannot identify the run.
+            gap = [
+                (key, x) for key, x in entries[a + 1:end]
+                if (x in constants and x in values) or (x not in constants and key not in current)
+            ]
+            if len(gap) != stop - b - 1:
+                continue
+            pairs = {}
+            for j, (key, x) in enumerate(gap, b + 1):
+                y = values[j]
+                if x in constants:
+                    if x != y:
+                        break
+                elif (counts[x] != 1 or y in used or positions[y] is None or not is_vite_hash(y)
+                      or x not in old_roles or old_roles[x].isdisjoint(new_roles.get(y, ()))):
+                    break
+                else:
+                    pairs[mid, key] = y
+            else:
+                proposals.update(pairs)
+
+    # A single statement can include exports from more than one module.
+    claims = Counter(proposals.values())
+    return {key: value for key, value in proposals.items() if claims[value] == 1}
