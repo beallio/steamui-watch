@@ -7,6 +7,8 @@ on:
       - css_mappings.py
       - vite_css.py
       - mapping_changes.py
+      - decky_css_classes.py
+      - decky_css_classes_keys.json
       - packages/decky-extras/**
       - tools/runtime_probe.ts
       - tools/icons_report.ts
@@ -66,6 +68,44 @@ jobs:
           mkdir "$TMPDIR/site"
           cp "$TMPDIR/mappings/stable.json" "$TMPDIR/mappings/beta.json" "$TMPDIR/site/"
           cp "$TMPDIR/mappings/LICENSE" "$TMPDIR/site/LICENSE.txt"
+      - name: Generate and stage Decky CSS classes
+        id: css_classes
+        continue-on-error: true
+        run: |
+          export TMPDIR="$RUNNER_TEMP/steamui-watch"
+          prev_args=()
+          code=$(curl --location --silent --show-error --max-time 30 --write-out '%{http_code}' \
+            https://beallio.github.io/steamui-watch/decky-css-classes.json --output "$TMPDIR/published-css-classes.json")
+          case "$code" in
+            200)
+              uv run --locked --no-dev python decky_css_classes.py --validate "$TMPDIR/published-css-classes.json"
+              prev_args=(--previous "$TMPDIR/published-css-classes.json") ;;
+            404)
+              echo "::warning::No decky-css-classes.json is published yet; generating initial feed." ;;
+            *)
+              echo "::error::Could not retrieve the published decky-css-classes.json (HTTP $code)." >&2
+              exit 1 ;;
+          esac
+          uv run --locked --no-dev python decky_css_classes.py "$TMPDIR/mappings" \
+            --output "$TMPDIR/site/decky-css-classes.json" "${prev_args[@]}"
+      - name: Retain published Decky CSS classes after generation failure
+        if: steps.css_classes.outcome == 'failure'
+        run: |
+          dir="$RUNNER_TEMP/steamui-watch"
+          rm -f "$dir/site/decky-css-classes.json"
+          code=$(curl --location --silent --show-error --max-time 30 --write-out '%{http_code}' \
+            https://beallio.github.io/steamui-watch/decky-css-classes.json --output "$dir/previous-css-classes.json")
+          case "$code" in
+            200)
+              uv run --locked --no-dev python decky_css_classes.py --validate "$dir/previous-css-classes.json"
+              cp "$dir/previous-css-classes.json" "$dir/site/decky-css-classes.json"
+              echo "::warning::Decky CSS classes generation failed. Publishing fresh CSS mappings with the previous decky-css-classes.json." ;;
+            404)
+              echo "::warning::No decky-css-classes.json is published yet; leaving it out." ;;
+            *)
+              echo "::error::Could not retrieve the published decky-css-classes.json (HTTP $code)." >&2
+              exit 1 ;;
+          esac
       - uses: oven-sh/setup-bun@v2.2.0
         with:
           bun-version: "1.3.14"

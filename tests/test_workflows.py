@@ -200,6 +200,123 @@ class HistoryPersistenceTest(WorkflowTest):
         self.assertEqual(self.commits(), before)
 
 
+class CssClassesPublicationTest(WorkflowTest):
+    PREVIOUS_FEED = {
+        "schema": 1,
+        "revision": 1797451000,
+        "versions": {"stable": "1794536281", "beta": "1797451000"},
+        "classes": {
+            "cuOVbdpY_GameStatsSection": ["DX26wbzR1iU-", "_1mDAVT4sTzFRwJtlKCw2Ws"],
+        },
+    }
+
+    def _install_fake_curl(self, body, status):
+        published = self.tmp / "published-css-classes.json"
+        published.write_text(body)
+        curl = self.tmp / "bin" / "curl"
+        curl.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, shutil, sys\n"
+            'out = sys.argv[sys.argv.index("--output") + 1]\n'
+            'status = os.environ["FEED_STATUS"]\n'
+            'if status == "000": print(status, end=""); sys.exit(7)\n'
+            'if status != "404": shutil.copyfile(os.environ["PUBLISHED_FEED"], out)\n'
+            'print(status, end="")\n'
+        )
+        curl.chmod(0o755)
+        return published
+
+    def _run_generate(self, body, status="200", *, stable_cls="DX26wbzR1iU-", beta_cls="DX26wbzR1iU-"):
+        published = self._install_fake_curl(body, status)
+
+        def prepare(runner):
+            mappings = runner / "steamui-watch" / "mappings"
+            (mappings / "webpack").mkdir(parents=True)
+            (mappings / "webpack" / "1797451042.stable.json").write_text("{}")
+            (mappings / "webpack" / "1797451042.beta.json").write_text("{}")
+            (mappings / "stable.json").write_text(json.dumps({
+                "cuOVbdpY_GameStatsSection": ["GameStatsSection", stable_cls],
+            }))
+            (mappings / "beta.json").write_text(json.dumps({
+                "cuOVbdpY_GameStatsSection": ["GameStatsSection", beta_cls],
+            }))
+            site = runner / "steamui-watch" / "site"
+            site.mkdir(parents=True)
+            (site / "stable.json").write_text('{"stable":"new"}')
+            (site / "beta.json").write_text('{"beta":"new"}')
+
+        result, runner = self.run_step(
+            "publish-mappings.yml",
+            "Generate and stage Decky CSS classes",
+            cwd=WORKFLOWS.parent.parent,
+            prepare=prepare,
+            FEED_STATUS=status,
+            PUBLISHED_FEED=str(published),
+        )
+        return result, runner / "steamui-watch" / "site"
+
+    def _run_fallback(self, body, status="200"):
+        published = self._install_fake_curl(body, status)
+
+        def prepare(runner):
+            site = runner / "steamui-watch" / "site"
+            site.mkdir(parents=True)
+            (site / "stable.json").write_text('{"stable":"new"}')
+            (site / "beta.json").write_text('{"beta":"new"}')
+            # Unvalidated candidate must be removed on failure.
+            (site / "decky-css-classes.json").write_text('{"schema":999,"unvalidated":true}')
+
+        result, runner = self.run_step(
+            "publish-mappings.yml",
+            "Retain published Decky CSS classes after generation failure",
+            cwd=WORKFLOWS.parent.parent,
+            prepare=prepare,
+            FEED_STATUS=status,
+            PUBLISHED_FEED=str(published),
+        )
+        return result, runner / "steamui-watch" / "site"
+
+    def test_generate_merges_previous_200_feed_and_bootstraps_on_404(self):
+        res200, site200 = self._run_generate(json.dumps(self.PREVIOUS_FEED), "200")
+        self.assertEqual(res200.returncode, 0, res200.stderr)
+        staged = json.loads((site200 / "decky-css-classes.json").read_text())
+        self.assertEqual(staged["revision"], self.PREVIOUS_FEED["revision"])
+        self.assertEqual(
+            staged["classes"]["cuOVbdpY_GameStatsSection"],
+            ["DX26wbzR1iU-", "_1mDAVT4sTzFRwJtlKCw2Ws"],
+        )
+
+        res404, site404 = self._run_generate("Not Found", "404")
+        self.assertEqual(res404.returncode, 0, res404.stderr)
+        boot = json.loads((site404 / "decky-css-classes.json").read_text())
+        self.assertEqual(boot["classes"]["cuOVbdpY_GameStatsSection"], ["DX26wbzR1iU-"])
+
+    def test_failed_generation_retains_published_feed_and_fresh_css(self):
+        result, site = self._run_fallback(json.dumps(self.PREVIOUS_FEED), "200")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads((site / "decky-css-classes.json").read_text()), self.PREVIOUS_FEED)
+        self.assertEqual(json.loads((site / "stable.json").read_text()), {"stable": "new"})
+        self.assertEqual(json.loads((site / "beta.json").read_text()), {"beta": "new"})
+
+    def test_failed_generation_leaves_feed_out_on_404_and_keeps_fresh_css(self):
+        result, site = self._run_fallback("Not Found", "404")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((site / "decky-css-classes.json").exists())
+        self.assertEqual(json.loads((site / "stable.json").read_text()), {"stable": "new"})
+        self.assertEqual(json.loads((site / "beta.json").read_text()), {"beta": "new"})
+
+    def test_unreadable_or_invalid_published_css_classes_feed_stops_deployment(self):
+        for body, status in [
+            (json.dumps(self.PREVIOUS_FEED), "503"),
+            ("", "000"),
+            ('{"schema":1}', "200"),
+            ('{"schema":1,"revision":1,"versions":{"stable":"1","beta":"1"},"classes":{"a":["-1bad"]}}', "200"),
+        ]:
+            with self.subTest(status=status, body=body[:24]):
+                result, _ = self._run_fallback(body, status)
+                self.assertNotEqual(result.returncode, 0)
+
+
 @unittest.skipUnless(shutil.which("bun"), "needs Bun for extras manifest validation")
 class ExtrasPublicationTest(WorkflowTest):
     PREVIOUS_V2 = {"schema": 2, "revision": 2, "extras": {
