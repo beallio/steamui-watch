@@ -52,7 +52,11 @@ jobs:
           export TMPDIR="${RUNNER_TEMP}/steamui-watch"
           mkdir -m 700 -p "$TMPDIR"
           gh auth setup-git
+          # Bootstrap the last Webpack fingerprint from history once, then keep shallow clones.
           gh repo clone "$GITHUB_REPOSITORY" "$TMPDIR/mappings" -- --branch mapping-data --depth 1
+          if [ -d "$TMPDIR/mappings/css-fingerprints" ] && [ ! -f "$TMPDIR/mappings/css-fingerprints/webpack.json.gz" ]; then
+            git -C "$TMPDIR/mappings" fetch --unshallow origin mapping-data
+          fi
           # Python from .python-version; --locked fails if uv.lock no longer matches pyproject.toml.
           uv run --locked --no-dev python css_mappings.py "$TMPDIR/mappings"
           git -C "$TMPDIR/mappings" config user.name 'github-actions[bot]'

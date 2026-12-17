@@ -106,6 +106,57 @@ class CssFingerprintTest(unittest.TestCase):
 
 
 class MatchViteModulesTest(unittest.TestCase):
+    def match_rules(self, old, new):
+        def fingerprint(text, bundler):
+            css = {"chunk.css": text}
+            classes, frames = vite_css.css_symbols(css)
+            return vite_css.build_css_fingerprint(css, classes, frames, version="1", bundler=bundler)
+
+        old_fp = fingerprint(old, "webpack")
+        new_fp = fingerprint(new, "vite")
+        module = {name: name for _, _, names in old_fp["rules"] for name in names}
+        # Rolldown kept the hashes as bare bindings, not a named CSS module.
+        js = vite_css.extract_vite_js_modules(["var a=`newClass001-`,b=`newClass002-`;"], {"newClass001-", "newClass002-"})
+        modules, _ = vite_css.match_vite_modules({"1": module}, old_fp, new_fp, js)
+        return modules["1"]
+
+    def test_tied_compound_selectors_follow_the_same_anchored_run(self):
+        old = ".Event{width:17px}.Event.A,.Event.B{opacity:1}.Tail{height:12px}"
+        new = ".Root{width:17px}.Root.newClass001-,.Root.newClass002-{opacity:1}.End{height:12px}"
+        self.assertEqual(self.match_rules(old, new), {
+            "Event": "Root", "A": "newClass001-", "B": "newClass002-", "Tail": "End",
+        })
+        # An insertion, or a different order on the second use, invalidates the correspondence.
+        for before, after in (
+            (old, new.replace(".Root.newClass002-", ".Root.Added,.Root.newClass002-")),
+            (old.replace(".Tail", ".Event.A:hover,.Event.B:hover{color:red}.Tail"),
+             new.replace(".End", ".Root.newClass002-:hover,.Root.newClass001-:hover{color:red}.End")),
+        ):
+            with self.subTest(after=after):
+                self.assertEqual(self.match_rules(before, after), {"Event": "Root", "Tail": "End"})
+
+    def test_partly_rewritten_rule_and_ambiguous_shorthand_between_anchors(self):
+        old = (".Head{width:7px}.Images .Art{animation:fade 25s;animation-iteration-count:2}"
+               ".Images .Art:hover{animation:none}.List{padding:8px 20px 60px 20px;gap:8px}.Tail{height:9px}")
+        new = (".Start{width:7px}.Photos .Bg{animation:25s 2 fade}"
+               ".Photos .Bg:hover{animation:none}.Rows{padding:8px 20px 60px;gap:8px}.End{height:9px}"
+               ".Decoy{padding:9px;gap:4px}")
+        result = self.match_rules(old, new)
+        self.assertEqual((result["Images"], result["Art"], result["List"]), ("Photos", "Bg", "Rows"))
+
+    def test_physical_and_logical_insets_match_without_changing_primary_hashes(self):
+        old = (".Head{width:7px}.Group{top:0;right:0;bottom:0;left:0;position:absolute}"
+               ".Focus{left:0;pointer-events:none}.Tail{height:9px}")
+        new = (".Start{width:7px}.Box{top:0;inset-inline-end:0;bottom:0;inset-inline-start:0;position:absolute}"
+               ".Ring{inset-inline-start:0;pointer-events:none}.End{height:9px}")
+        self.assertEqual(self.match_rules(old, new), {"Head": "Start", "Group": "Box", "Focus": "Ring", "Tail": "End"})
+
+    def test_split_property_goes_to_the_substantial_child_not_the_new_sibling(self):
+        old = ".Root .Bar{background-color:red;display:flex;height:28px;align-items:center}"
+        new = ".Root .Tint{background-color:blue}.Root .Row{height:28px;align-items:center;display:flex}"
+        self.assertEqual(self.match_rules(old, new), {"Root": "Root", "Bar": "Row"})
+        self.assertEqual(self.match_rules(old, new.replace("background-color", "color")), {"Root": "Root"})
+
     def test_matches_via_js_anchors_keyframes_exact_cooccurrence_and_loose_neighborhood(self):
         old_mods = {
             "100": {

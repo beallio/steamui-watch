@@ -52,6 +52,8 @@ The `mapping-data` branch has its own PR/push check for those tests and the real
 
 The tool gets Valve's current stable and beta versions, downloads bundles it has not seen, checks their SHA-256 hashes, and extracts CSS class modules. For Vite/Rolldown bundles (where Webpack is absent and most CSS property names are tree-shaken out of JavaScript), `vite_css.py` matches classes against the previous retained dump using surviving JS objects, identity matches, and irreversible SHA-256 CSS-rule/keyframe fingerprints retained at `css-fingerprints/{stable,beta}.json.gz` (zero raw CSS stored). It then runs the DeckThemes pipeline to produce `stable.json` and `beta.json` in the data checkout. It checks that both outputs have the expected JSON structure. This takes a few minutes and does not publish anything.
 
+The first run after the Vite migration also recovers the last Webpack fingerprint from the data branch's Git history. Use a full clone until `css-fingerprints/webpack.json.gz` exists. The tool checks even already-downloaded Vite builds once against that snapshot, filling missing exports without replacing current bindings. Later builds use the same fallback.
+
 | Option | What it does |
 |---|---|
 | `--branch stable` or `--branch publicbeta` | Download only the selected branch. The pipeline still runs unless disabled. |
