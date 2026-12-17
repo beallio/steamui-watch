@@ -37,19 +37,18 @@ class ApplyReviewedPairsTest(unittest.TestCase):
         self.assertEqual(applied, [])
         self.assertEqual(active, {})
         self.assertEqual([reason for _, _, reason in skipped],
-                         ["old value differs", "new hash not in CSS", "new hash already used"])
+                         ["new hash not in CSS", "old value differs", "new hash already used"])
         self.assertNotIn("Lost", modules["10"])
 
     def test_skips_slot_conflict_and_duplicate_new_hash(self):
-        modules = {"10": {"Lost": "matcherWrong1-"}, "20": {}}
-        old_modules = {"10": {"Lost": "_deadOld"}, "20": {"Other": "_oldOther"}}
-        entries = {"10": {"Lost": {"old": "_deadOld", "new": "lostHash123-"}},
-                   "20": {"Other": {"old": "_oldOther", "new": "lostHash123-"}}}
+        modules = {"10": {"Lost": "matcherWrong1-"}}
+        old_modules = {"10": {"Lost": "_deadOld"}}
+        entries = {"10": {"Lost": {"old": "_deadOld", "new": "lostHash123-"}}}
         applied, active, skipped = vite_css.apply_reviewed_pairs(
             modules, old_modules, entries, self.fingerprint()
         )
-        self.assertEqual(applied, [("20", "Other", None, "lostHash123-")])
-        self.assertEqual(active, {"20": {"Other": "lostHash123-"}})
+        self.assertEqual(applied, [])
+        self.assertEqual(active, {})
         self.assertEqual([reason for _, _, reason in skipped], ["slot already assigned"])
         self.assertEqual(modules["10"]["Lost"], "matcherWrong1-")
 
@@ -60,9 +59,33 @@ class ApplyReviewedPairsTest(unittest.TestCase):
         applied, active, skipped = vite_css.apply_reviewed_pairs(
             modules, old_modules, entries, self.fingerprint()
         )
-        self.assertEqual(applied, [("10", "Lost", None, "lostHash123-")])
-        self.assertEqual(active, {"10": {"Lost": "lostHash123-"}})
-        self.assertEqual([reason for _, _, reason in skipped], ["new hash already used"])
+        self.assertEqual(applied, [])
+        self.assertEqual(active, {})
+        self.assertEqual([reason for _, _, reason in skipped],
+                         ["duplicate reviewed claim", "duplicate reviewed claim"])
+
+    def test_existing_matcher_value_is_not_recorded_as_reviewed(self):
+        modules = {"10": {"Lost": "lostHash123-"}}
+        old_modules = {"10": {"Lost": "_deadOld"}}
+        entries = {"10": {"Lost": {"old": "_deadOld", "new": "lostHash123-"}}}
+        applied, active, skipped = vite_css.apply_reviewed_pairs(
+            modules, old_modules, entries, self.fingerprint()
+        )
+        self.assertEqual((applied, active, skipped), ([], {}, []))
+        self.assertEqual(vite_css.revert_reviewed_pairs(modules, active), [])
+        self.assertEqual(modules["10"]["Lost"], "lostHash123-")
+
+    def test_entry_order_does_not_change_result(self):
+        fp = {"rules": [[10, 20, ["lostHash123-"]], [11, 21, ["otherHash12-"]]], "keyframes": {}}
+        old_modules = {"10": {"Lost": "_deadOld"}, "20": {"Other": "_oldOther"}}
+        entries = {"10": {"Lost": {"old": "_deadOld", "new": "lostHash123-"}},
+                   "20": {"Other": {"old": "_oldOther", "new": "otherHash12-"}}}
+        results = []
+        for ordered in (entries, dict(reversed(list(entries.items())))):
+            modules = {"10": {}, "20": {}}
+            results.append(vite_css.apply_reviewed_pairs(modules, old_modules, ordered, fp))
+        self.assertEqual(results[0], results[1])
+        self.assertEqual([entry[:2] for entry in results[0][0]], [("10", "Lost"), ("20", "Other")])
 
     def test_revert_removes_only_matching_reviewed_values(self):
         modules = {"10": {"Lost": "lostHash123-", "Keep": "newButton12-"}, "20": {"Lost": "otherValue1-"}}
@@ -183,6 +206,14 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             doc = json.loads((repo / "webpack-mappings" / "150to200.json").read_text())
             self.assertIn("20", [e["new"] for e in doc["new"]])
 
+            # Withdrawing the only reviewed property removes the module and its transition entry.
+            reviewed_path.write_text("{}")
+            self.run_main(repo, reviewed_path, bundle)
+            dump = json.loads((repo / "webpack" / "200.stable.json").read_text())
+            self.assertNotIn("20", dump)
+            doc = json.loads((repo / "webpack-mappings" / "150to200.json").read_text())
+            self.assertNotIn("20", [e["new"] for e in doc["new"]])
+
     def test_shared_reuse_copies_reviewed_dump_and_skips_matchers(self):
         bundle = {
             "a.js": "const __vite__mapDeps=()=>[];var a=`newButton12-`;",
@@ -196,8 +227,9 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
                 (repo / script).touch()
             old = {"10": {"Button": "_oldButton", "Lost": "_deadOld"}}
             (dumps / "100.stable.json").write_text(json.dumps(old))
+            stale = {"10": {"Button": "newButton12-", "Lost": "firstLost12-"}}
+            (dumps / "200.stable.json").write_text(json.dumps(stale))
             stable = {"10": {"Button": "newButton12-", "Lost": "lostHash123-"}}
-            (dumps / "200.stable.json").write_text(json.dumps(stable))
             fps = repo / "css-fingerprints"
             fps.mkdir()
             vite_css.save_fingerprint(fps / "webpack.json.gz", css_mappings._build_webpack_fingerprint(
@@ -205,8 +237,8 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             vfp = css_mappings._build_vite_fingerprint({"a.css": bundle["a.css"]}, "200")
             vfp.update({"webpack_version": "100", "js_run_matches": 5, "block_matches": 7,
                         "reviewed_pairs": css_mappings._reviewed_marker(
-                            {"200": {"10": {"Lost": {"old": "_deadOld", "new": "lostHash123-"}}}}, "200"),
-                        "reviewed_applied": {"10": {"Lost": "lostHash123-"}}})
+                            {"200": {"10": {"Lost": {"old": "_deadOld", "new": "firstLost12-"}}}}, "200"),
+                        "reviewed_applied": {"10": {"Lost": "firstLost12-"}}})
             vite_css.save_fingerprint(fps / "stable.json.gz", vfp)
             (repo / "webpack-literals").mkdir()
             (repo / "webpack-literals" / "200.stable.json").write_text("[]")
@@ -230,14 +262,37 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             self.assertEqual((bfp["js_run_matches"], bfp["block_matches"]), (5, 7))
             self.assertEqual(bfp["reviewed_applied"], {"10": {"Lost": "lostHash123-"}})
             record.assert_called_once()
-            _, _, suffix, restored = record.call_args[0]
+            call_args, call_kwargs = record.call_args
+            _, _, suffix, restored = call_args
             self.assertEqual(suffix, "beta")
             self.assertEqual(restored, set(stable))
+            self.assertEqual(call_kwargs["present"], set(stable))
+
+            # Shared reuse withdraws a reviewed value the source dump still contains.
+            (dumps / "200.beta.json").unlink()
+            (fps / "beta.json.gz").unlink()
+            reviewed_path.write_text("{}")
+            with (
+                mock.patch.object(css_mappings, "REVIEWED_PAIRS", reviewed_path),
+                mock.patch.object(css_mappings, "fetch_manifest", return_value=("200", {})),
+                mock.patch.object(css_mappings, "download_bundle", return_value=bundle),
+                mock.patch.object(css_mappings, "MIN_MODULES", 1),
+                mock.patch.object(vite_css, "match_css_block_gaps",
+                                  side_effect=AssertionError("should not rerun matchers")),
+                mock.patch.object(vite_css, "match_vite_export_runs",
+                                  side_effect=AssertionError("should not rerun matchers")),
+                mock.patch.object(css_mappings, "_record_restored_modules"),
+            ):
+                self.assertEqual(css_mappings.main([str(repo), "--branch", "publicbeta", "--no-pipeline"]), 0)
+            self.assertEqual(json.loads((dumps / "200.beta.json").read_text()),
+                             {"10": {"Button": "newButton12-"}})
+            bfp = vite_css.load_fingerprint(fps / "beta.json.gz")
+            self.assertEqual(bfp["reviewed_applied"], {})
 
     def test_new_version_reconciles_reviewed_reference_before_matching(self):
         bundle = {
             "a.js": "const __vite__mapDeps=()=>[];var a=`newButton12-`;",
-            "a.css": ".newButton12-{width:123px}.lostHash123-{height:4px}",
+            "a.css": ".newButton12-{width:123px}.lostHash123-{height:4px}.extraHash12-{top:1px}",
         }
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -245,8 +300,12 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             dumps.mkdir()
             for script in css_mappings.PIPELINE:
                 (repo / script).touch()
-            old = {"10": {"Button": "_oldButton", "Lost": "_deadOld"}}
+            old = {"10": {"Button": "_oldButton", "Lost": "_deadOld"},
+                   "20": {"Extra": "_oldExtra"}}
             (dumps / "100.stable.json").write_text(json.dumps(old))
+            (dumps / "100.beta.json").write_text(json.dumps({"10": {"Button": "_oldButton"}}))
+            (repo / "webpack-mappings").mkdir()
+            (repo / "webpack-mappings" / "100to200.json").write_text('{"new":[],"mapped":{}}')
             ref = {"10": {"Button": "newButton12-"}}
             (dumps / "200.beta.json").write_text(json.dumps(ref))
             fps = repo / "css-fingerprints"
@@ -258,8 +317,10 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             (repo / "webpack-literals").mkdir()
             (repo / "webpack-literals" / "300.beta.json").write_text("[]")
             reviewed_path = repo / "reviewed.json"
-            reviewed_path.write_text(json.dumps(
-                {"200": {"10": {"Lost": {"old": "_deadOld", "new": "lostHash123-"}}}}))
+            reviewed_path.write_text(json.dumps({"200": {
+                "10": {"Lost": {"old": "_deadOld", "new": "lostHash123-"}},
+                "20": {"Extra": {"old": "_oldExtra", "new": "extraHash12-"}},
+            }}))
             with (
                 mock.patch.object(css_mappings, "REVIEWED_PAIRS", reviewed_path),
                 mock.patch.object(css_mappings, "fetch_manifest", return_value=("300", {})),
@@ -267,8 +328,14 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
                 mock.patch.object(css_mappings, "MIN_MODULES", 1),
             ):
                 self.assertEqual(css_mappings.main([str(repo), "--branch", "publicbeta", "--no-pipeline"]), 0)
+            historical = json.loads((dumps / "200.beta.json").read_text())
+            self.assertEqual(historical["10"]["Lost"], "lostHash123-")
+            self.assertEqual(historical["20"], {"Extra": "extraHash12-"})
+            transition = json.loads((repo / "webpack-mappings" / "100to200.json").read_text())
+            self.assertIn("20", [entry["new"] for entry in transition["new"]])
             dump = json.loads((dumps / "300.beta.json").read_text())
-            self.assertEqual(dump, {"10": {"Button": "newButton12-", "Lost": "lostHash123-"}})
+            self.assertEqual(dump["10"]["Lost"], "lostHash123-")
+            self.assertEqual(dump["20"]["Extra"], "extraHash12-")
 
     def test_invalid_reviewed_file_fails_with_clear_error(self):
         with tempfile.TemporaryDirectory() as tmp:

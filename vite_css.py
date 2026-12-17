@@ -1455,11 +1455,17 @@ def apply_reviewed_pairs(modules, old_modules, entries, new_fingerprint):
     applied = []
     active = {}
     skipped = []
-    for mid, props in entries.items():
-        for prop, pair in props.items():
+    claims = Counter(pair["new"] for props in entries.values() for pair in props.values())
+    for mid in sorted(entries):
+        props = entries[mid]
+        for prop in sorted(props):
+            pair = props[prop]
             new = pair["new"]
             if old_modules.get(mid, {}).get(prop) != pair["old"]:
                 skipped.append((mid, prop, "old value differs"))
+                continue
+            if claims[new] > 1:
+                skipped.append((mid, prop, "duplicate reviewed claim"))
                 continue
             if not is_vite_hash(new) or new not in css_classes:
                 skipped.append((mid, prop, "new hash not in CSS"))
@@ -1474,7 +1480,6 @@ def apply_reviewed_pairs(modules, old_modules, entries, new_fingerprint):
                 skipped.append((mid, prop, "slot already assigned"))
                 continue
             if before == new:
-                active.setdefault(mid, {})[prop] = new
                 continue
             modules.setdefault(mid, {})[prop] = new
             used[new] = (mid, prop)

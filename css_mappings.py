@@ -272,7 +272,7 @@ def _dump_path(repo, version, suffix):
 
 
 def _select_reference(repo, suffix):
-    """Return (modules, fingerprint) for the best retained reference dump to match a Vite bundle against."""
+    """Return (modules, fingerprint, dump_path) for the best retained reference to match against."""
     fp_dir = repo / FINGERPRINT_DIR
     other = "beta" if suffix == "stable" else "stable"
     candidates = []
@@ -294,7 +294,7 @@ def _select_reference(repo, suffix):
         return None
     candidates.sort(key=lambda item: (item[0], item[1]))
     _, _, dump_path, fp = candidates[0]
-    return json.loads(dump_path.read_text(encoding="utf-8")), fp
+    return json.loads(dump_path.read_text(encoding="utf-8")), fp, dump_path
 
 
 def _vite_js_modules(js_sources, fingerprint):
@@ -302,8 +302,8 @@ def _vite_js_modules(js_sources, fingerprint):
     return vite_css.extract_vite_js_modules(js_sources, symbols)
 
 
-def _record_restored_modules(repo, version, suffix, restored):
-    """A cached transition won't discover modules that were absent when it was generated."""
+def _record_restored_modules(repo, version, suffix, restored, present=None):
+    """A cached transition won't discover restored modules, and must not keep withdrawn ones."""
     previous = max((int(p.name.split(".")[0]) for p in (repo / "webpack").glob(f"*.{suffix}.json")
                     if int(p.name.split(".")[0]) < int(version)), default=None)
     if previous is None:
@@ -311,13 +311,45 @@ def _record_restored_modules(repo, version, suffix, restored):
     path = repo / "webpack-mappings" / f"{previous}to{version}.json"
     if not path.is_file():
         return  # The pipeline will generate this transition from the repaired dump.
-    doc = json.loads(path.read_text(encoding="utf-8"))
+    raw = path.read_text(encoding="utf-8")
+    doc = json.loads(raw)
+    if present is not None:
+        doc["new"] = [entry for entry in doc["new"] if entry["new"] in present]
+        doc["mapped"] = {key: entry for key, entry in doc["mapped"].items()
+                         if entry["new"] in present}
     base = json.loads(_dump_path(repo, previous, suffix).read_text(encoding="utf-8"))
-    missing = restored - base.keys() - {entry["new"] for entry in doc["new"]}
+    target = restored if present is None else restored & present
+    missing = target - base.keys() - {entry["new"] for entry in doc["new"]}
     missing.difference_update(entry["new"] for entry in doc["mapped"].values())
     if missing:
         doc["new"].extend({"new": mid, "possible_mappings": {}} for mid in sorted(missing))
-        path.write_text(json.dumps(doc), encoding="utf-8")
+    result = json.dumps(doc)
+    if result != raw:
+        path.write_text(result, encoding="utf-8")
+
+
+def _reconcile_reference_dump(repo, dump_path, ref_modules, ref_fp, webpack, reviewed_all):
+    """Apply reviewed pairs to a reference dump and persist the repaired dump and transition."""
+    ref_version = ref_fp.get("version")
+    if not webpack or ref_fp.get("bundler") != "vite" or not isinstance(ref_version, str):
+        return [], []
+    ref_reviewed = reviewed_all.get(ref_version, {})
+    previous = ref_fp.get("reviewed_applied", {})
+    if not ref_reviewed and not previous:
+        return [], []
+    old_path = _dump_path(repo, webpack["version"], "stable")
+    old_modules = json.loads(old_path.read_text(encoding="utf-8"))
+    before = json.dumps(ref_modules, sort_keys=True)
+    vite_css.revert_reviewed_pairs(ref_modules, previous)
+    before_apply = set(ref_modules)
+    applied, _, skipped = vite_css.apply_reviewed_pairs(ref_modules, old_modules, ref_reviewed, ref_fp)
+    restored = set(ref_modules) - before_apply
+    if json.dumps(ref_modules, sort_keys=True) != before:
+        suffix = dump_path.stem.split(".")[-1]
+        present = set(ref_modules)
+        _record_restored_modules(repo, ref_version, suffix, restored, present=present)
+        dump_path.write_text(json.dumps(ref_modules), encoding="utf-8")
+    return applied, skipped
 
 
 def _backfill_vite(old, modules, webpack, fingerprint, js_modules):
@@ -407,20 +439,16 @@ def main(argv=None):
                         raise SystemExit(
                             f"{branch}: Vite/Rolldown bundle needs a retained CSS fingerprint to match against"
                         )
-                    ref_modules, ref_fp = ref
+                    ref_modules, ref_fp, ref_dump_path = ref
                     if webpack and ref_fp.get("bundler") == "vite":
-                        ref_reviewed = reviewed_all.get(ref_fp["version"], {})
-                        if ref_reviewed:
-                            old_path = _dump_path(args.mappings_repo, webpack["version"], "stable")
-                            old_ref_modules = json.loads(old_path.read_text(encoding="utf-8"))
-                            ref_applied, _, ref_skipped = vite_css.apply_reviewed_pairs(
-                                ref_modules, old_ref_modules, ref_reviewed, ref_fp
-                            )
-                            for mid, key, before, after in ref_applied:
-                                print(f"{branch}: applied reference reviewed pair {mid}.{key}: "
-                                      f"{before or '-'} -> {after}")
-                            for mid, key, reason in ref_skipped:
-                                print(f"{branch}: skipped reference reviewed pair {mid}.{key}: {reason}")
+                        ref_applied, ref_skipped = _reconcile_reference_dump(
+                            args.mappings_repo, ref_dump_path, ref_modules, ref_fp, webpack, reviewed_all
+                        )
+                        for mid, key, before, after in ref_applied:
+                            print(f"{branch}: applied reference reviewed pair {mid}.{key}: "
+                                  f"{before or '-'} -> {after}")
+                        for mid, key, reason in ref_skipped:
+                            print(f"{branch}: skipped reference reviewed pair {mid}.{key}: {reason}")
                     if webpack and ref_fp["version"] == webpack["version"]:
                         webpack_modules = ref_modules
                     fingerprint = _build_vite_fingerprint(css_files, version)
@@ -445,12 +473,21 @@ def main(argv=None):
                 path = _dump_path(args.mappings_repo, webpack["version"], "stable")
                 webpack_modules = json.loads(path.read_text(encoding="utf-8"))
             if shared_reuse:
-                _, active, skipped = vite_css.apply_reviewed_pairs(
+                other_fp = _rolling_fingerprint(fingerprints_dir / f"{other_suffix}.json.gz")
+                other_reviewed = {}
+                if (other_fp and other_fp.get("version") == version
+                        and other_fp.get("webpack_version") == webpack["version"]):
+                    other_reviewed = other_fp.get("reviewed_applied", {})
+                reverted = vite_css.revert_reviewed_pairs(modules, other_reviewed)
+                for mid, key, value in reverted:
+                    print(f"{branch}: reverted shared reviewed pair {mid}.{key}: {value} -> -")
+                applied, active, skipped = vite_css.apply_reviewed_pairs(
                     modules, webpack_modules, reviewed_all.get(version, {}), fingerprint
                 )
+                for mid, key, before, after in applied:
+                    print(f"{branch}: applied shared reviewed pair {mid}.{key}: {before or '-'} -> {after}")
                 for mid, key, reason in skipped:
                     print(f"{branch}: skipped reviewed pair {mid}.{key}: {reason}")
-                other_fp = _rolling_fingerprint(fingerprints_dir / f"{other_suffix}.json.gz")
                 fingerprint["js_run_matches"] = (
                     other_fp.get("js_run_matches", 0)
                     if other_fp and other_fp.get("version") == version else 0
@@ -463,7 +500,8 @@ def main(argv=None):
                 fingerprint["reviewed_pairs"] = reviewed_marker
                 fingerprint["webpack_version"] = webpack["version"]
                 restored = set(modules)
-                _record_restored_modules(args.mappings_repo, version, suffix, restored)
+                _record_restored_modules(args.mappings_repo, version, suffix, restored,
+                                         present=set(modules))
                 print(f"{branch}: reused shared Vite dump with {len(active)} reviewed modules")
             else:
                 reverted = vite_css.revert_reviewed_pairs(modules, previous_reviewed)
@@ -506,8 +544,9 @@ def main(argv=None):
                 for mid, key, reason in skipped:
                     print(f"{branch}: skipped reviewed pair {mid}.{key}: {reason}")
                 restored.update(set(modules) - before_review)
-                if restored:
-                    _record_restored_modules(args.mappings_repo, version, suffix, restored)
+                if restored or reverted:
+                    _record_restored_modules(args.mappings_repo, version, suffix, restored,
+                                             present=set(modules))
                 if pairs or blocks or corrections or reviewed or reverted:
                     write_dump = True
                 print(f"{branch}: recovered {len(pairs)} missing exports from JS binding order, "
