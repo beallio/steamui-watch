@@ -1449,23 +1449,51 @@ def correct_block_ownership(modules, new_fingerprint, min_votes=10, share=0.9):
 
 
 def apply_reviewed_pairs(modules, old_modules, entries, new_fingerprint):
-    """Apply manually reviewed {old, new} pairs; only valid, unused Vite hashes in the new CSS."""
+    """Apply reviewed {old, new} pairs; return (applied records, active mapping, skipped reasons)."""
     css_classes = {c for _, _, names in new_fingerprint["rules"] for c in names}
     used = {value: (mid, prop) for mid, props in modules.items() for prop, value in props.items()}
     applied = []
+    active = {}
+    skipped = []
     for mid, props in entries.items():
         for prop, pair in props.items():
             new = pair["new"]
-            if (old_modules.get(mid, {}).get(prop) != pair["old"]
-                    or not is_vite_hash(new) or new not in css_classes):
+            if old_modules.get(mid, {}).get(prop) != pair["old"]:
+                skipped.append((mid, prop, "old value differs"))
+                continue
+            if not is_vite_hash(new) or new not in css_classes:
+                skipped.append((mid, prop, "new hash not in CSS"))
                 continue
             owner = used.get(new)
             if owner is not None and owner != (mid, prop):
+                skipped.append((mid, prop, "new hash already used"))
                 continue
-            current = modules.setdefault(mid, {})
-            if current.get(prop) == new:
+            current = modules.get(mid, {})
+            before = current.get(prop)
+            if before is not None and before != new:
+                skipped.append((mid, prop, "slot already assigned"))
                 continue
-            applied.append((mid, prop, current.get(prop), new))
+            if before == new:
+                active.setdefault(mid, {})[prop] = new
+                continue
+            modules.setdefault(mid, {})[prop] = new
             used[new] = (mid, prop)
-            current[prop] = new
-    return applied
+            applied.append((mid, prop, before, new))
+            active.setdefault(mid, {})[prop] = new
+    return applied, active, skipped
+
+
+def revert_reviewed_pairs(modules, previous):
+    """Remove values applied by an earlier reviewed file so a new file can reconcile the dump."""
+    removed = []
+    for mid, props in previous.items():
+        current = modules.get(mid)
+        if not current:
+            continue
+        for prop, value in props.items():
+            if current.get(prop) == value:
+                del current[prop]
+                removed.append((mid, prop, value))
+        if not current:
+            modules.pop(mid, None)
+    return removed

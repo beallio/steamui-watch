@@ -6,6 +6,7 @@ on:
     paths:
       - css_mappings.py
       - vite_css.py
+      - reviewed_class_pairs.json
       - mapping_changes.py
       - decky_css_classes.py
       - decky_css_classes_keys.json
