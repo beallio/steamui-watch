@@ -180,7 +180,8 @@ def _rolling_fingerprint(path):
 def _fingerprint_matches(path, version, webpack):
     fp = _rolling_fingerprint(path)
     return fp is not None and fp.get("version") == version and (
-        fp.get("bundler") != "vite" or not webpack or fp.get("webpack_version") == webpack["version"]
+        fp.get("bundler") != "vite" or not webpack
+        or (fp.get("webpack_version") == webpack["version"] and "js_run_matches" in fp)
     )
 
 
@@ -289,8 +290,7 @@ def _record_restored_modules(repo, version, suffix, restored):
         path.write_text(json.dumps(doc), encoding="utf-8")
 
 
-def _backfill_vite(repo, modules, webpack, fingerprint, js_modules):
-    old = json.loads(_dump_path(repo, webpack["version"], "stable").read_text(encoding="utf-8"))
+def _backfill_vite(old, modules, webpack, fingerprint, js_modules):
     fallback, stats = vite_css.match_vite_modules(old, webpack, fingerprint, js_modules)
     claimed = {v for mod in modules.values() for v in mod.values()}
     added = 0
@@ -345,7 +345,7 @@ def main(argv=None):
         is_vite = False
         fingerprint = None
         js_mods = None
-        reference = None
+        webpack_modules = None
 
         if not write_dump:
             # Retained bindings take precedence over anything recovered from the older snapshot.
@@ -367,7 +367,8 @@ def main(argv=None):
                             f"{branch}: Vite/Rolldown bundle needs a retained CSS fingerprint to match against"
                         )
                     ref_modules, ref_fp = ref
-                    reference = ref_fp["version"]
+                    if webpack and ref_fp["version"] == webpack["version"]:
+                        webpack_modules = ref_modules
                     fingerprint = _build_vite_fingerprint(css_files, version)
                     js_mods = _vite_js_modules(js_sources, fingerprint)
                     modules, stats = vite_css.match_vite_modules(ref_modules, ref_fp, fingerprint, js_mods)
@@ -384,14 +385,28 @@ def main(argv=None):
                 else _build_webpack_fingerprint(css_files, modules, version)
             )
         if is_vite and webpack:
-            if reference != webpack["version"]:
+            restored = set()
+            if webpack_modules is None:
+                path = _dump_path(args.mappings_repo, webpack["version"], "stable")
+                webpack_modules = json.loads(path.read_text(encoding="utf-8"))
                 if js_mods is None:
                     js_mods = _vite_js_modules(js_sources, fingerprint)
-                added, restored = _backfill_vite(args.mappings_repo, modules, webpack, fingerprint, js_mods)
-                if restored:
-                    _record_restored_modules(args.mappings_repo, version, suffix, restored)
+                added, restored = _backfill_vite(webpack_modules, modules, webpack, fingerprint, js_mods)
                 if added:
                     write_dump = True
+            # Rolling Vite dumps append recovered keys, so only Webpack has the original order.
+            pairs = vite_css.match_vite_export_runs(webpack_modules, webpack, modules, fingerprint, js_sources)
+            for (mid, key), value in pairs.items():
+                if mid not in modules:
+                    restored.add(mid)
+                    modules[mid] = {}
+                modules[mid][key] = value
+            if restored:
+                _record_restored_modules(args.mappings_repo, version, suffix, restored)
+            if pairs:
+                write_dump = True
+            print(f"{branch}: recovered {len(pairs)} missing exports from JS binding order")
+            fingerprint["js_run_matches"] = len(pairs)
             fingerprint["webpack_version"] = webpack["version"]
         elif not is_vite and (not webpack or int(version) > int(webpack["version"])):
             webpack = fingerprint
