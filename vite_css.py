@@ -180,6 +180,225 @@ def extract_vite_js_modules(js_sources: Iterable[str], hashed_symbols: set[str])
     return modules
 
 
+_JS_IDENT = re.compile(r"[A-Za-z_$][\w$]*")
+_JS_CLOSE = {"(": ")", "[": "]", "{": "}"}
+_JS_SPECIAL = re.compile(r"""[()\[\]{},;'"`/]""")
+# Inside brackets, commas and semicolons cannot end the declarator.
+_JS_SPECIAL_NESTED = re.compile(r"""[()\[\]{}'"`/]""")
+_JS_TEMPLATE_SPECIAL = re.compile(r"[\\`$]")
+_JS_STRING_SPECIAL = {
+    "'": re.compile(r"[\\'\n\r\u2028\u2029]"),
+    '"': re.compile(r'[\\"\n\r\u2028\u2029]'),
+}
+_JS_REGEX_SPECIAL = re.compile(r"[\\/\[\]\n\r\u2028\u2029]")
+_JS_REGEX_KEYWORDS = frozenset({
+    "return", "throw", "case", "delete", "void", "typeof", "instanceof",
+    "in", "new", "do", "else", "yield", "await",
+})
+_JS_REGEX_MAX = 8192  # Longer regex literals stop the scan safely.
+
+
+def _skip_js_string(src: str, pos: int) -> int | None:
+    """Return the position after a quoted string literal, or None if unterminated."""
+    quote = src[pos]
+    special = _JS_STRING_SPECIAL[quote]
+    n = len(src)
+    i = pos + 1
+    while i < n:
+        match = special.search(src, i)
+        if not match:
+            return None
+        i = match.start()
+        c = src[i]
+        if c == "\\":
+            i += 2
+        elif c == quote:
+            return i + 1
+        else:
+            return None
+    return None
+
+
+def _skip_js_regex(src: str, pos: int) -> int | None:
+    """Return the position after a regex literal and its flags, or None if unclear."""
+    limit = min(len(src), pos + _JS_REGEX_MAX)
+    i = pos + 1
+    in_class = False
+    while i < limit:
+        match = _JS_REGEX_SPECIAL.search(src, i, limit)
+        if not match:
+            return None
+        i = match.start()
+        c = src[i]
+        if c == "\\":
+            i += 2
+        elif c in "\n\r\u2028\u2029":
+            return None
+        elif c == "[":
+            in_class = True
+            i += 1
+        elif c == "]" and in_class:
+            in_class = False
+            i += 1
+        elif c == "/":
+            if in_class:
+                i += 1
+            else:
+                i += 1
+                n = len(src)
+                while i < n and src[i].isalpha():
+                    i += 1
+                return i
+        else:
+            i += 1
+    return None
+
+
+def _regex_ok_after(src: str, start: int, end: int, previous: bool) -> bool:
+    """Return whether a regex literal may follow the non-special code in src[start:end]."""
+    j = end - 1
+    while j >= start and src[j].isspace():
+        j -= 1
+    if j < start:
+        return previous
+    c = src[j]
+    if c.isalnum() or c in "_$":
+        k = j
+        while k > start and (src[k - 1].isalnum() or src[k - 1] in "_$"):
+            k -= 1
+        word = src[k:j + 1]
+        if word[0].isdigit() or word not in _JS_REGEX_KEYWORDS:
+            return False
+        j = k - 1
+        while j >= start and src[j].isspace():
+            j -= 1
+        return j < start or src[j] != "."
+    if c in "+-":
+        return not (j > start and src[j - 1] == c)
+    if c == ".":
+        return j - 2 >= start and src[j - 1] == "." and src[j - 2] == "."
+    return c not in ")]}\"'`"
+
+
+def _skip_js_expression(src: str, pos: int) -> int | None:
+    """Return the position after the next top-level comma, or None at an unsafe stop."""
+    n = len(src)
+    stack: list[str] = []
+    regex_ok = True
+    i = pos
+    while i < n:
+        if stack and stack[-1] == "`":
+            match = _JS_TEMPLATE_SPECIAL.search(src, i)
+            if not match:
+                return None
+            i = match.start()
+            c = src[i]
+            if c == "\\":
+                i += 2
+            elif c == "`":
+                stack.pop()
+                i += 1
+                regex_ok = False
+            elif i + 1 < n and src[i + 1] == "{":
+                stack.append("${")
+                i += 2
+                regex_ok = True
+            else:
+                i += 1
+            continue
+        match = (_JS_SPECIAL_NESTED if stack else _JS_SPECIAL).search(src, i)
+        if not match:
+            return None
+        j = match.start()
+        if j > i and src[j] == "/":
+            regex_ok = _regex_ok_after(src, i, j, regex_ok)
+        i = j
+        c = src[i]
+        if c == "/":
+            if src.startswith("//", i):
+                newline = src.find("\n", i + 2)
+                if newline == -1:
+                    return None
+                i = newline + 1
+            elif src.startswith("/*", i):
+                end = src.find("*/", i + 2)
+                if end == -1:
+                    return None
+                i = end + 2
+            elif regex_ok:
+                end = _skip_js_regex(src, i)
+                if end is None:
+                    return None
+                i = end
+                regex_ok = False
+            else:
+                i += 1
+                regex_ok = True
+        elif c in "\"'":
+            end = _skip_js_string(src, i)
+            if end is None:
+                return None
+            i = end
+            regex_ok = False
+        elif c == "`":
+            stack.append("`")
+            i += 1
+            regex_ok = False
+        elif c in _JS_CLOSE:
+            stack.append(_JS_CLOSE[c])
+            i += 1
+            regex_ok = True
+        elif c in ")]}":
+            if not stack:
+                return None
+            top = stack[-1]
+            if top == c or (c == "}" and top == "${"):
+                stack.pop()
+                i += 1
+                regex_ok = False
+            else:
+                return None
+        elif c == ",":
+            if not stack:
+                return i + 1
+            i += 1
+            regex_ok = True
+        else:
+            if not stack:
+                return None
+            i += 1
+            regex_ok = True
+    return None
+
+
+def _skip_initializer(src: str, pos: int) -> int | None:
+    """Return the position after one complex declarator's comma, or None to stop."""
+    name = _JS_IDENT.match(src, pos)
+    if not name:
+        return None
+    i = name.end()
+    n = len(src)
+    while i < n and src[i].isspace():
+        i += 1
+    if i >= n:
+        return None
+    if src[i] == ",":
+        i += 1
+    elif src[i] == "=" and not src.startswith(("==", "=>"), i):
+        end = _skip_js_expression(src, i + 1)
+        if end is None:
+            return None
+        i = end
+    else:
+        return None
+    while i < n and src[i].isspace():
+        i += 1
+    return i
+
+
+_EXPORT_BIND = re.compile(rf'([A-Za-z_$][\w$]*)\s*=\s*({_STR_LIT})\s*([,;]|$)\s*')
+
+
 def _export_runs(js_sources: Iterable[str]) -> Iterable[tuple[list[str], bool, bool]]:
     """Yield adjacent literal bindings and whether each end is a declaration boundary."""
     for src in js_sources:
@@ -188,23 +407,23 @@ def _export_runs(js_sources: Iterable[str]) -> Iterable[tuple[list[str], bool, b
             values: list[str] = []
             at_start = True
             while True:
-                binding = _VAR_BIND.match(src, pos)
-                sep = _VAR_SEP.match(src, binding.end()) if binding else None
-                if binding and sep:
+                binding = _EXPORT_BIND.match(src, pos)
+                if binding:
                     values.append(_decode_js_string(binding[2]))
-                    pos = sep.end()
-                    if sep[1] == ",":
+                    pos = binding.end()
+                    if binding[3] == ",":
                         continue
+                    yield values, at_start, True
+                    break
                 if values:
-                    yield values, at_start, sep is not None
-                if sep:
-                    break
+                    yield values, at_start, False
+                    values = []
                 other = _VAR_OTHER.match(src, pos)
-                if not other:
+                next_pos = other.end() if other else _skip_initializer(src, pos)
+                if next_pos is None:
                     break
-                pos = other.end()
+                pos = next_pos
                 at_start = False
-                values = []
 
 
 def css_symbols(css_files: Mapping[str, str]) -> tuple[set[str], set[str]]:
@@ -503,6 +722,237 @@ def _match_rule_runs(
                 and [matched.get(c) for c in old[:-1]] == new[:-1]):
             matched[x] = y
             used.add(y)
+
+
+_MAX_GAP_RULES = 40
+
+
+def _old_rule_signature(rule: list[Any], matched: Mapping[str, str]) -> tuple[str, tuple[str, ...]]:
+    _, lh, names = rule
+    return lh, tuple(matched.get(name, "*") for name in names)
+
+
+def _new_rule_signature(rule: list[Any], used: set[str]) -> tuple[str, tuple[str, ...]]:
+    _, lh, names = rule
+    return lh, tuple("*" if is_vite_hash(name) and name not in used else name for name in names)
+
+
+def _narrow_old_templates(
+    rules: list[list[Any]], matched: Mapping[str, str],
+) -> dict[tuple[str, int, int, tuple[str, ...]], list[tuple[int, str]]]:
+    templates: dict[tuple[str, int, int, tuple[str, ...]], list[tuple[int, str]]] = defaultdict(list)
+    for idx, (_, lh, names) in enumerate(rules):
+        if len(names) < 2:
+            continue
+        unmapped = [name for name in names if name not in matched]
+        if len(unmapped) != 1 or names.count(unmapped[0]) != 1:
+            continue
+        x = unmapped[0]
+        p = names.index(x)
+        others = tuple(matched[names[q]] for q in range(len(names)) if q != p)
+        templates[(lh, len(names), p, others)].append((idx, x))
+    return templates
+
+
+def _narrow_new_templates(
+    rules: list[list[Any]], used: set[str], mapped_values: set[str],
+) -> dict[tuple[str, int, int, tuple[str, ...]], list[tuple[int, str]]]:
+    templates: dict[tuple[str, int, int, tuple[str, ...]], list[tuple[int, str]]] = defaultdict(list)
+    for idx, (_, lh, names) in enumerate(rules):
+        if len(names) < 2:
+            continue
+        free = [name for name in names if is_vite_hash(name) and name not in used]
+        if len(free) != 1 or names.count(free[0]) != 1:
+            continue
+        y = free[0]
+        p = names.index(y)
+        others = tuple(names[q] for q in range(len(names)) if q != p)
+        if all(name in mapped_values for name in others):
+            templates[(lh, len(names), p, others)].append((idx, y))
+    return templates
+
+
+def match_css_block_gaps(
+    old_modules: Mapping[str, Mapping[str, str]],
+    old_fingerprint: Mapping[str, Any],
+    modules: Mapping[str, Mapping[str, str]],
+    new_fingerprint: Mapping[str, Any],
+) -> dict[tuple[str, str], str]:
+    """Fill missing exports from uniquely aligned CSS rule blocks between matched anchors."""
+    old_rules: list[list[Any]] = old_fingerprint["rules"]
+    new_rules: list[list[Any]] = new_fingerprint["rules"]
+    matched: dict[str, str] = {}
+    for mid, old_mod in old_modules.items():
+        cur_mod = modules.get(mid)
+        if not cur_mod:
+            continue
+        for prop, old_val in old_mod.items():
+            new_val = cur_mod.get(prop)
+            if new_val is not None and is_vite_hash(new_val):
+                matched[old_val] = new_val
+    used = {v for mod in modules.values() for v in mod.values() if is_vite_hash(v)} | set(matched.values())
+
+    o_cls, _, o_lh = _index_rules(old_rules)
+    n_cls, _, n_lh = _index_rules(new_rules)
+    old_templates = _narrow_old_templates(old_rules, matched)
+    new_templates = _narrow_new_templates(new_rules, used, set(matched.values()))
+
+    anchors = []
+    for i, (_, lh, names) in enumerate(old_rules):
+        if not all(c in matched for c in names):
+            continue
+        expected = [matched[c] for c in names]
+        positions = [j for j, found in n_lh.get(lh, ()) if found == expected]
+        if len(positions) == 1 and sum(found == names for _, found in o_lh[lh]) == 1:
+            anchors.append((i, positions[0]))
+
+    old_sigs = [_old_rule_signature(rule, matched) for rule in old_rules]
+    new_sigs = [_new_rule_signature(rule, used) for rule in new_rules]
+
+    proposals: dict[str, set[str]] = defaultdict(set)
+    pending_narrow: dict[str, tuple[str, tuple[str, int, int, tuple[str, ...]]]] = {}
+
+    for (a, b), (end, stop) in pairwise(anchors):
+        if end - a - 1 > _MAX_GAP_RULES or stop - b - 1 > _MAX_GAP_RULES:
+            continue
+        if end <= a + 1 or stop <= b + 1:
+            continue
+        o_idx = list(range(a + 1, end))
+        n_idx = list(range(b + 1, stop))
+        o_sigs = [old_sigs[i] for i in o_idx]
+        n_sigs = [new_sigs[j] for j in n_idx]
+        n_len, m_len = len(o_idx), len(n_idx)
+        o_counts = Counter(o_sigs)
+        n_counts = Counter(n_sigs)
+
+        pref = [[0] * (m_len + 1) for _ in range(n_len + 1)]
+        for i in range(1, n_len + 1):
+            for j in range(1, m_len + 1):
+                if o_sigs[i - 1] == n_sigs[j - 1]:
+                    pref[i][j] = max(pref[i - 1][j], pref[i][j - 1], pref[i - 1][j - 1] + 1)
+                else:
+                    pref[i][j] = max(pref[i - 1][j], pref[i][j - 1])
+        suff = [[0] * (m_len + 1) for _ in range(n_len + 1)]
+        for i in range(n_len - 1, -1, -1):
+            for j in range(m_len - 1, -1, -1):
+                if o_sigs[i] == n_sigs[j]:
+                    suff[i][j] = max(suff[i + 1][j], suff[i][j + 1], suff[i + 1][j + 1] + 1)
+                else:
+                    suff[i][j] = max(suff[i + 1][j], suff[i][j + 1])
+        best = pref[n_len][m_len]
+        if best == 0:
+            continue
+
+        block_rules: dict[str, set[int]] = defaultdict(set)
+        for oi in o_idx:
+            for name in old_rules[oi][2]:
+                if name not in matched:
+                    block_rules[name].add(oi)
+        local_bad: set[str] = set()
+        local_proposals: dict[str, set[str]] = defaultdict(set)
+        local_rules: dict[str, set[int]] = defaultdict(set)
+        local_exact: set[str] = set()
+        local_dup: set[str] = set()
+        local_narrow: dict[str, tuple[tuple[str, int, int, tuple[str, ...]], str]] = {}
+
+        for i, oi in enumerate(o_idx):
+            names = old_rules[oi][2]
+            unmapped = {name for name in names if name not in matched}
+            if not unmapped:
+                continue
+            partners = [
+                j for j in range(m_len)
+                if o_sigs[i] == n_sigs[j] and pref[i][j] + 1 + suff[i + 1][j + 1] == best
+            ]
+            can_skip = max(pref[i][j] + suff[i + 1][j] for j in range(m_len + 1)) == best
+            if can_skip or len(partners) != 1:
+                local_bad |= unmapped
+                continue
+            nj = n_idx[partners[0]]
+            new_names = new_rules[nj][2]
+            duplicate = o_counts[o_sigs[i]] > 1 and n_counts.get(o_sigs[i], 0) > 1
+            narrow_key = None
+            if len(unmapped) == 1:
+                x0 = next(iter(unmapped))
+                if names.count(x0) == 1:
+                    p = names.index(x0)
+                    key = (old_rules[oi][1], len(names), p,
+                           tuple(matched[names[q]] for q in range(len(names)) if q != p))
+                    if any(idx == nj for idx, _ in new_templates.get(key, ())):
+                        narrow_key = key
+            if duplicate:
+                if narrow_key is None:
+                    local_bad |= unmapped
+                    continue
+                local_dup |= unmapped
+            for x in unmapped:
+                positions = [p for p, name in enumerate(names) if name == x]
+                ys = {new_names[p] for p in positions}
+                if len(ys) != 1:
+                    local_bad.add(x)
+                    continue
+                y = next(iter(ys))
+                local_proposals[x].add(y)
+                local_rules[x].add(oi)
+                if narrow_key is not None and x == next(iter(unmapped)) and narrow_key[2] in positions:
+                    local_narrow[x] = (narrow_key, y)
+                if old_rules[oi][0] == new_rules[nj][0] and not duplicate:
+                    local_exact.add(x)
+
+        for x, ys in local_proposals.items():
+            if x in local_bad or len(ys) != 1:
+                continue
+            y = next(iter(ys))
+            if (y in used
+                    or local_rules[x] != block_rules.get(x, set())
+                    or len(o_cls.get(x, ())) != len(n_cls.get(y, ()))):
+                continue
+            narrow = local_narrow.get(x)
+            narrow_ok = (
+                narrow is not None
+                and narrow[1] == y
+                and len(local_rules[x]) == 1
+                and len(o_cls.get(x, ())) == 1
+                and len(n_cls.get(y, ())) == 1
+            )
+            if x in local_dup:
+                if narrow_ok:
+                    pending_narrow[x] = (y, narrow[0])
+                continue
+            if narrow_ok and not (x in local_exact or len(local_rules[x]) >= 2):
+                pending_narrow[x] = (y, narrow[0])
+                continue
+            if not (x in local_exact or len(local_rules[x]) >= 2 or narrow_ok):
+                continue
+            proposals[x].add(y)
+
+    claimed_old = {x for x, ys in proposals.items() if len(ys) == 1} | set(pending_narrow)
+    claimed_new = (
+        {next(iter(ys)) for ys in proposals.values() if len(ys) == 1}
+        | {y for y, _ in pending_narrow.values()}
+    )
+    for x, (y, key) in pending_narrow.items():
+        old_free = [c for _, c in old_templates.get(key, ()) if c not in matched and c not in claimed_old]
+        new_free = [c for _, c in new_templates.get(key, ()) if c not in used and c not in claimed_new]
+        if not old_free and not new_free:
+            proposals[x].add(y)
+
+    fills: dict[str, str] = {}
+    for x, ys in proposals.items():
+        if len(ys) == 1:
+            fills[x] = next(iter(ys))
+    claims = Counter(fills.values())
+    result: dict[tuple[str, str], str] = {}
+    for mid, old_mod in old_modules.items():
+        cur_mod = modules.get(mid) or {}
+        for prop, old_val in old_mod.items():
+            current = cur_mod.get(prop)
+            if current is not None and is_vite_hash(current):
+                continue
+            y = fills.get(old_val)
+            if y is not None and claims[y] == 1:
+                result[(mid, prop)] = y
+    return result
 
 
 def match_vite_modules(
@@ -841,3 +1291,158 @@ def match_vite_export_runs(
     # A single statement can include exports from more than one module.
     claims = Counter(proposals.values())
     return {key: value for key, value in proposals.items() if claims[value] == 1}
+
+
+def _ownership_votes(modules, new_fingerprint):
+    index = {}
+    ambiguous = set()
+    for mid, props in modules.items():
+        for value in props.values():
+            if not is_vite_hash(value):
+                continue
+            if value in index and index[value] != mid:
+                ambiguous.add(value)
+            else:
+                index[value] = mid
+    for value in ambiguous:
+        index.pop(value, None)
+    votes = defaultdict(Counter)
+    rules = new_fingerprint["rules"]
+    mapped_rules = []
+    ancestors = defaultdict(list)
+    positions = defaultdict(list)
+    for pos, (_, _, names) in enumerate(rules):
+        mapped = [(name, index[name]) for name in names if name in index]
+        mapped_rules.append(mapped)
+        earlier = set()
+        seen = set()
+        for name, owner in mapped:
+            if name not in seen:
+                seen.add(name)
+                ancestors[name].append(set(earlier))
+                positions[name].append(pos)
+            earlier.add(owner)
+
+    # Same-rule siblings.
+    for _, _, names in rules:
+        for h in set(names):
+            if h not in index:
+                continue
+            for other in names:
+                if other != h and other in index:
+                    votes[h][index[other]] += 1
+
+    # A hash whose every rule has an ancestor owned by another module votes for it.
+    for h, earlier_sets in ancestors.items():
+        if not earlier_sets or not all(earlier_sets):
+            continue
+        common = set(earlier_sets[0])
+        for earlier in earlier_sets[1:]:
+            common &= earlier
+        common.discard(index[h])
+        if len(common) == 1:
+            votes[h][next(iter(common))] += 10
+
+    # Rules just before and after the hash get votes when the same module brackets them.
+    window = 5
+    for h, hits in positions.items():
+        hit_set = set(hits)
+        for pos in hits:
+            left = Counter()
+            for j in range(max(0, pos - window), pos):
+                if j in hit_set:
+                    continue
+                for name, owner in mapped_rules[j]:
+                    left[owner] += 1
+            right = Counter()
+            for j in range(pos + 1, min(len(rules), pos + window + 1)):
+                if j in hit_set:
+                    continue
+                for name, owner in mapped_rules[j]:
+                    right[owner] += 1
+            for owner, count in left.items():
+                if owner in right:
+                    votes[h][owner] += count + right[owner]
+    return votes
+
+
+def _misowned_bindings(modules, votes, min_votes, share):
+    bad = []
+    for mid in sorted(modules):
+        for prop in sorted(modules[mid]):
+            h = modules[mid][prop]
+            if not is_vite_hash(h):
+                continue
+            counts = votes.get(h)
+            if not counts:
+                continue
+            total = sum(counts.values())
+            if total < min_votes:
+                continue
+            own = counts.get(mid, 0)
+            other, other_votes = max(
+                ((n, c) for n, c in counts.items() if n != mid),
+                key=lambda item: item[1],
+                default=(None, 0),
+            )
+            if (other is not None and other_votes >= share * total
+                    and own <= (1 - share) * total):
+                bad.append((mid, prop, h, other))
+    return bad
+
+
+def correct_block_ownership(modules, new_fingerprint, min_votes=10, share=0.9):
+    """Swap or move misowned CSS hashes to the module that owns their CSS block siblings."""
+    changes = []
+    for _ in range(5):
+        votes = _ownership_votes(modules, new_fingerprint)
+        misowned = _misowned_bindings(modules, votes, min_votes, share)
+        if not misowned:
+            break
+        mis = {(mid, prop): (h, other) for mid, prop, h, other in misowned}
+        occurrences = Counter(v for props in modules.values() for v in props.values())
+        corrections = []
+        handled = set()
+        for mid, prop, h, other in misowned:
+            if (mid, prop) in handled:
+                continue
+            reverse = mis.get((other, prop))
+            if reverse is not None:
+                h2, back = reverse
+                if back == mid and h2 != h and occurrences[h] == 1 and occurrences[h2] == 1:
+                    handled.add((mid, prop))
+                    handled.add((other, prop))
+                    corrections.append((
+                        [(mid, prop, h, h2), (other, prop, h2, h)],
+                        {h, h2},
+                        {(mid, prop), (other, prop)},
+                    ))
+                continue
+            target = modules.get(other)
+            if target is not None and occurrences[h] == 1:
+                old = target.get(prop)
+                if old is None or not is_vite_hash(old):
+                    handled.add((mid, prop))
+                    corrections.append((
+                        [(mid, prop, h, None), (other, prop, old or "", h)],
+                        {h},
+                        {(mid, prop), (other, prop)},
+                    ))
+        hash_claims = Counter(x for _, hashes, _ in corrections for x in hashes)
+        slot_claims = Counter(s for _, _, slots in corrections for s in slots)
+        applied = []
+        for records, hashes, slots in corrections:
+            if any(hash_claims[x] > 1 for x in hashes):
+                continue
+            if any(slot_claims[s] > 1 for s in slots):
+                continue
+            for mid, prop, old, new in records:
+                if new is None:
+                    modules[mid].pop(prop, None)
+                else:
+                    modules.setdefault(mid, {})[prop] = new
+            applied.extend(records)
+        if not applied:
+            break
+        changes.extend(applied)
+    return changes

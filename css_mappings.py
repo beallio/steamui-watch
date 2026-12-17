@@ -181,7 +181,7 @@ def _fingerprint_matches(path, version, webpack):
     fp = _rolling_fingerprint(path)
     return fp is not None and fp.get("version") == version and (
         fp.get("bundler") != "vite" or not webpack
-        or (fp.get("webpack_version") == webpack["version"] and "js_run_matches" in fp)
+        or (fp.get("webpack_version") == webpack["version"] and "block_matches" in fp)
     )
 
 
@@ -394,6 +394,10 @@ def main(argv=None):
                 added, restored = _backfill_vite(webpack_modules, modules, webpack, fingerprint, js_mods)
                 if added:
                     write_dump = True
+            # Free misowned slots first so the order and block passes can refill them.
+            corrections = vite_css.correct_block_ownership(modules, fingerprint)
+            for mid, key, before, after in corrections:
+                print(f"{branch}: corrected {mid}.{key}: {before or '-'} -> {after or '-'}")
             # Rolling Vite dumps append recovered keys, so only Webpack has the original order.
             pairs = vite_css.match_vite_export_runs(webpack_modules, webpack, modules, fingerprint, js_sources)
             for (mid, key), value in pairs.items():
@@ -401,12 +405,20 @@ def main(argv=None):
                     restored.add(mid)
                     modules[mid] = {}
                 modules[mid][key] = value
+            blocks = vite_css.match_css_block_gaps(webpack_modules, webpack, modules, fingerprint)
+            for (mid, key), value in blocks.items():
+                if mid not in modules:
+                    restored.add(mid)
+                    modules[mid] = {}
+                modules[mid][key] = value
             if restored:
                 _record_restored_modules(args.mappings_repo, version, suffix, restored)
-            if pairs:
+            if pairs or blocks or corrections:
                 write_dump = True
-            print(f"{branch}: recovered {len(pairs)} missing exports from JS binding order")
+            print(f"{branch}: recovered {len(pairs)} missing exports from JS binding order, "
+                  f"{len(blocks)} from CSS blocks, {len(corrections)} ownership corrections")
             fingerprint["js_run_matches"] = len(pairs)
+            fingerprint["block_matches"] = len(blocks)
             fingerprint["webpack_version"] = webpack["version"]
         elif not is_vite and (not webpack or int(version) > int(webpack["version"])):
             webpack = fingerprint

@@ -338,5 +338,52 @@ class MatchViteModulesTest(unittest.TestCase):
         self.assertEqual(stats["new_js_modules"], 0)
 
 
+class ExportRunComplexInitTest(unittest.TestCase):
+    def match(self, old, current, js, *, other=None):
+        old_css = {"a.css": ".Head,.Tail,.A,.B,.C,.D,.E,.F,.G,.Inline{color:red}@keyframes Spin{to{opacity:1}}"}
+        new_css = {"a.css": ".newClass001-,.newClass002-,.newClass003-,.newClass004-,.Literal{display:block}"
+                            ".newClass001- .newClass005-{display:grid}"}
+        old_fp = vite_css.build_css_fingerprint(old_css, *vite_css.css_symbols(old_css), version="1", bundler="webpack")
+        new_fp = vite_css.build_css_fingerprint(new_css, *vite_css.css_symbols(new_css), version="2", bundler="vite")
+        return vite_css.match_vite_export_runs({"1": old}, old_fp, {"1": current, "2": other or {}}, new_fp, [js])
+
+    def test_skips_balanced_complex_initializers_and_resumes_run(self):
+        cases = (
+            "const a=Object.freeze({x:1}), b=`newClass001-`;",
+            "const a=(0,y.z)(1,2), b=`newClass001-`;",
+            "const a=[1,{x:2}], b=`newClass001-`;",
+            "const a=e=>{var x=1,y=2;return x}, b=`newClass001-`;",
+            "const a=`x${a,b}y`, b=`newClass001-`;",
+            'const a=foo("x,y;z"), b=`newClass001-`;',
+            "const a=/[,;]/.test(x), b=`newClass001-`;",
+        )
+        for js in cases:
+            with self.subTest(js=js):
+                self.assertEqual(list(vite_css._export_runs([js])), [(["newClass001-"], False, True)])
+
+    def test_complex_initializer_after_run_keeps_trailing_bound_closed(self):
+        js = "const a=Object.freeze({x:1}), b=`newClass001-`, c=(0,y.z)(1,2);"
+        self.assertEqual(list(vite_css._export_runs([js])), [(["newClass001-"], False, False)])
+
+    def test_nested_declarations_and_unbalanced_input_stop_safely(self):
+        js = "const a=function(){var x=1,y=2;return x+y}, b=`newClass001-`;"
+        self.assertEqual(list(vite_css._export_runs([js])), [(["newClass001-"], False, True)])
+        for bad in (
+            "var a=foo(1, b=`newClass001-`;",
+            "var a={b:1, c=`newClass001-`;",
+            "var a=[1,b=`newClass001-`;",
+            "var a=`x${b,c=`;",
+            'var a="unterminated, b=`newClass001-`;',
+        ):
+            with self.subTest(bad=bad):
+                self.assertEqual(list(vite_css._export_runs([bad])), [])
+
+    def test_export_order_fill_after_a_complex_initializer(self):
+        old = {"Head": "Head", "Search": "A", "Tail": "Tail"}
+        current = {"Head": "newClass001-", "Tail": "newClass003-"}
+        js = "var x=Object.freeze({a:1}),h=`newClass001-`,s=`newClass002-`,t=`newClass003-`;"
+        self.assertEqual(self.match(old, current, js), {("1", "Search"): "newClass002-"})
+
+
 if __name__ == "__main__":
     unittest.main()
