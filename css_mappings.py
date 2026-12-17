@@ -350,23 +350,31 @@ def _record_restored_modules(repo, version, suffix, restored, present=None):
         path.write_text(result, encoding="utf-8")
 
 
-def _reconcile_outgoing_transitions(repo, version, present):
-    """Drop cached matches whose source module vanished; keep surviving targets as new."""
+def _reconcile_outgoing_transitions(repo, version, present, removed=()):
+    """Drop cached matches whose source module vanished and preserve surviving target history."""
     for path in sorted((repo / "webpack-mappings").glob("*to*.json")):
-        if path.stem.split("to")[0] != version:
+        old_version, new_version = path.stem.split("to")
+        if old_version != version:
             continue
         raw = path.read_text(encoding="utf-8")
         doc = json.loads(raw)
         mapped = {key: entry for key, entry in doc["mapped"].items() if key in present}
-        if len(mapped) == len(doc["mapped"]):
-            continue
-        removed = [entry["new"] for key, entry in doc["mapped"].items() if key not in present]
-        doc["mapped"] = mapped
+        mapped_targets = [entry["new"] for key, entry in doc["mapped"].items() if key not in present]
         listed = {entry["new"] for entry in doc["new"]} | {entry["new"] for entry in mapped.values()}
-        for target in removed:
-            if target not in listed:
-                doc["new"].append({"new": target, "possible_mappings": {}})
-                listed.add(target)
+        additions = [target for target in mapped_targets if target not in listed]
+        if removed:
+            successor_ids = set()
+            for dump in (repo / "webpack").glob(f"{new_version}.*.json"):
+                successor_ids.update(json.loads(dump.read_text(encoding="utf-8")).keys())
+            for mid in sorted(set(removed) - present):
+                if mid in successor_ids and mid not in listed and mid not in additions:
+                    additions.append(mid)
+        if len(mapped) == len(doc["mapped"]) and not additions:
+            continue
+        doc["mapped"] = mapped
+        listed.update(additions)
+        for target in additions:
+            doc["new"].append({"new": target, "possible_mappings": {}})
         path.write_text(json.dumps(doc), encoding="utf-8")
 
 
@@ -379,6 +387,7 @@ def _reconcile_reviewed_dump(repo, dump_path, version, suffix, modules, old_modu
     if previous is None:
         previous = fallback_previous if fallback_previous is not None else {}
     before = json.dumps(modules, sort_keys=True)
+    before_set = set(modules)
     reverted = vite_css.revert_reviewed_pairs(modules, previous)
     before_apply = set(modules)
     applied, active, skipped = vite_css.apply_reviewed_pairs(
@@ -388,7 +397,7 @@ def _reconcile_reviewed_dump(repo, dump_path, version, suffix, modules, old_modu
     changed = json.dumps(modules, sort_keys=True) != before
     if changed:
         present = set(modules)
-        _reconcile_outgoing_transitions(repo, version, present)
+        _reconcile_outgoing_transitions(repo, version, present, before_set - present)
         _record_restored_modules(repo, version, suffix, added, present=present)
         dump_path.write_text(json.dumps(modules), encoding="utf-8")
     if active:
@@ -541,6 +550,7 @@ def main(argv=None):
             )
         if is_vite and webpack:
             restored = set()
+            removed_modules = set()
             loaded_old_reference = webpack_modules is None
             if loaded_old_reference:
                 path = _dump_path(args.mappings_repo, webpack["version"], "stable")
@@ -585,6 +595,7 @@ def main(argv=None):
                                          present=set(modules))
                 print(f"{branch}: reused shared Vite dump with {len(active)} reviewed modules")
             else:
+                before_revert = set(modules)
                 reverted = vite_css.revert_reviewed_pairs(modules, previous_reviewed)
                 for mid, key, value in reverted:
                     print(f"{branch}: reverted reviewed pair {mid}.{key}: {value} -> -")
@@ -625,6 +636,7 @@ def main(argv=None):
                 for mid, key, reason in skipped:
                     print(f"{branch}: skipped reviewed pair {mid}.{key}: {reason}")
                 restored.update(set(modules) - before_review)
+                removed_modules = before_revert - set(modules)
                 if restored or reverted:
                     _record_restored_modules(args.mappings_repo, version, suffix, restored,
                                              present=set(modules))
@@ -657,7 +669,7 @@ def main(argv=None):
                 fingerprint["reviewed_applied"] = active
                 fingerprint["reviewed_pairs"] = reviewed_marker
                 fingerprint["webpack_version"] = webpack["version"]
-            _reconcile_outgoing_transitions(args.mappings_repo, version, set(modules))
+            _reconcile_outgoing_transitions(args.mappings_repo, version, set(modules), removed_modules)
         elif not is_vite and (not webpack or int(version) > int(webpack["version"])):
             webpack = fingerprint
             vite_css.save_fingerprint(fingerprints_dir / "webpack.json.gz", webpack)

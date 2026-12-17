@@ -209,6 +209,8 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             # Withdrawing the only reviewed property removes the module and its transition entry.
             (repo / "webpack-mappings" / "200to300.json").write_text(
                 '{"new":[],"mapped":{"20":{"new":"target0","possible_mappings":{}}}}')
+            (repo / "webpack" / "301.stable.json").write_text(json.dumps({"20": {"X": "y"}}))
+            (repo / "webpack-mappings" / "200to301.json").write_text('{"new":[],"mapped":{}}')
             reviewed_path.write_text("{}")
             self.run_main(repo, reviewed_path, bundle)
             dump = json.loads((repo / "webpack" / "200.stable.json").read_text())
@@ -218,6 +220,8 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             outgoing = json.loads((repo / "webpack-mappings" / "200to300.json").read_text())
             self.assertNotIn("20", outgoing["mapped"])
             self.assertIn("target0", [entry["new"] for entry in outgoing["new"]])
+            same_id = json.loads((repo / "webpack-mappings" / "200to301.json").read_text())
+            self.assertIn("20", [entry["new"] for entry in same_id["new"]])
 
     def test_shared_reuse_copies_reviewed_dump_and_skips_matchers(self):
         bundle = {
