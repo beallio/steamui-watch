@@ -217,6 +217,7 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             self.assertNotIn("20", [e["new"] for e in doc["new"]])
             outgoing = json.loads((repo / "webpack-mappings" / "200to300.json").read_text())
             self.assertNotIn("20", outgoing["mapped"])
+            self.assertIn("target0", [entry["new"] for entry in outgoing["new"]])
 
     def test_shared_reuse_copies_reviewed_dump_and_skips_matchers(self):
         bundle = {

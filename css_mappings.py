@@ -351,16 +351,23 @@ def _record_restored_modules(repo, version, suffix, restored, present=None):
 
 
 def _reconcile_outgoing_transitions(repo, version, present):
-    """Drop cached matches whose source module is no longer in this dump."""
+    """Drop cached matches whose source module vanished; keep surviving targets as new."""
     for path in sorted((repo / "webpack-mappings").glob("*to*.json")):
         if path.stem.split("to")[0] != version:
             continue
         raw = path.read_text(encoding="utf-8")
         doc = json.loads(raw)
         mapped = {key: entry for key, entry in doc["mapped"].items() if key in present}
-        if len(mapped) != len(doc["mapped"]):
-            doc["mapped"] = mapped
-            path.write_text(json.dumps(doc), encoding="utf-8")
+        if len(mapped) == len(doc["mapped"]):
+            continue
+        removed = [entry["new"] for key, entry in doc["mapped"].items() if key not in present]
+        doc["mapped"] = mapped
+        listed = {entry["new"] for entry in doc["new"]} | {entry["new"] for entry in mapped.values()}
+        for target in removed:
+            if target not in listed:
+                doc["new"].append({"new": target, "possible_mappings": {}})
+                listed.add(target)
+        path.write_text(json.dumps(doc), encoding="utf-8")
 
 
 def _reconcile_reviewed_dump(repo, dump_path, version, suffix, modules, old_modules,
