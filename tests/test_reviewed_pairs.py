@@ -258,11 +258,16 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             ):
                 self.assertEqual(css_mappings.main([str(repo), "--branch", "publicbeta", "--no-pipeline"]), 0)
             self.assertEqual(json.loads((dumps / "200.beta.json").read_text()), stable)
+            self.assertEqual(json.loads((dumps / "200.stable.json").read_text()), stable)
             bfp = vite_css.load_fingerprint(fps / "beta.json.gz")
             self.assertEqual((bfp["js_run_matches"], bfp["block_matches"]), (5, 7))
             self.assertEqual(bfp["reviewed_applied"], {"10": {"Lost": "lostHash123-"}})
-            record.assert_called_once()
-            call_args, call_kwargs = record.call_args
+            ownership = json.loads((fps / "reviewed-applied.json").read_text())
+            self.assertEqual(ownership["200.beta"], {"10": {"Lost": "lostHash123-"}})
+            self.assertEqual(ownership["200.stable"], {"10": {"Lost": "lostHash123-"}})
+            beta_calls = [c for c in record.call_args_list if c[0][2] == "beta"]
+            self.assertEqual(len(beta_calls), 1)
+            call_args, call_kwargs = beta_calls[0]
             _, _, suffix, restored = call_args
             self.assertEqual(suffix, "beta")
             self.assertEqual(restored, set(stable))
@@ -288,6 +293,7 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
                              {"10": {"Button": "newButton12-"}})
             bfp = vite_css.load_fingerprint(fps / "beta.json.gz")
             self.assertEqual(bfp["reviewed_applied"], {})
+            self.assertFalse((fps / "reviewed-applied.json").exists())
 
     def test_new_version_reconciles_reviewed_reference_before_matching(self):
         bundle = {
@@ -333,6 +339,10 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
             self.assertEqual(historical["20"], {"Extra": "extraHash12-"})
             transition = json.loads((repo / "webpack-mappings" / "100to200.json").read_text())
             self.assertIn("20", [entry["new"] for entry in transition["new"]])
+            ownership = json.loads((fps / "reviewed-applied.json").read_text())
+            self.assertEqual(ownership["200.beta"], {
+                "10": {"Lost": "lostHash123-"}, "20": {"Extra": "extraHash12-"},
+            })
             dump = json.loads((dumps / "300.beta.json").read_text())
             self.assertEqual(dump["10"]["Lost"], "lostHash123-")
             self.assertEqual(dump["20"]["Extra"], "extraHash12-")
