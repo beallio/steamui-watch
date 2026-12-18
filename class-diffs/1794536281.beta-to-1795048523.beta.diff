@@ -8152,7 +8152,7 @@
      "duration-app-launch": "800ms",
      "narrowWidth": "500px",
      "vrgamepadui-floating-bar-popup-panel-height": "1024px",
-@@ -4512,220 +4033,4294 @@
+@@ -4512,220 +4033,4296 @@
      "vrgamepadui-floating-side-panel-width": "300px"
    },
    {
@@ -9915,7 +9915,7 @@
 +    "SliderHasNotches": "amoqVtEqkzM-",
 +    "SliderNotch": "yUOhceFAk-c-",
 +    "SliderNotchContainer": "MG-bKpXBaVY-",
-+    "SliderNotchLabel": "bLnc4svVHkM-",
++    "SliderNotchLabel": "lIytNTWn4Pk-",
 +    "SliderNotchTick": "_8QUbXerP35s-",
 +    "SliderTrack": "bhfWNpXbH4Q-",
 +    "SliderTrackDark": "_064mqllehJ0-",
@@ -9967,6 +9967,7 @@
 +    "SliderHasNotches": "_9OhRX6t6zK0-",
 +    "SliderNotch": "GxeMEEaXEzw-",
 +    "SliderNotchContainer": "eOdk-LHIMm4-",
++    "SliderNotchLabel": "bLnc4svVHkM-",
 +    "SliderNotchTick": "gHaVJYKSHf8-",
 +    "SliderTrack": "SQNxSZeoBHU-",
 +    "SliderTrackDark": "qEzDRyeQf4Y-",
@@ -10149,8 +10150,8 @@
 +  },
 +  {
 +    "AllNotificationsTemplate": "KEG7yyTzO-8-",
-+    "AppLogo": "_3pZEm3-ZiZ0-",
-+    "AppLogoBackgroundImage": "_8PhZNdepSv8-",
++    "AppLogo": "VUZgk2EqYFc-",
++    "AppLogoBackgroundImage": "UaxPBYKLKa4-",
 +    "AvatarStatus": "f0Hsd0awDV4-",
 +    "Body": "_5LTIC-a3DVw-",
 +    "BodySuffix": "rK6Z0uFfmRo-",
@@ -10195,7 +10196,7 @@
 +    "Body": "ZdffSRg3VXA-",
 +    "Content": "sx4zgdWAd0o-",
 +    "Count": "TMC5HOEwky0-",
-+    "DesktopToastTemplate": "PqHuV1F7Sv8-",
++    "DesktopToastTemplate": "ZNq5W-8f7zI-",
 +    "FriendInGameAppColor": "jaUnEfQ-Vho-",
 +    "GroupMessageBody": "Cg7NouJgfhg-",
 +    "GroupMessageIcon": "DqCKlpSwaXc-",
@@ -10208,6 +10209,7 @@
 +    "IngameTitle": "lwPmSzMDZrQ-",
 +    "MarkedRead": "ql6oldENQdk-",
 +    "Multiline": "iBQojAauJ8c-",
++    "OnlineTitle": "Vjs8stJol7k-",
 +    "StandardLogoDimensions": "wtEvuR05t3A-",
 +    "StandardNotificationDescription": "GYTNRBa1Cfs-",
 +    "StandardNotificationSubText": "lPCsuIYqr5M-",
@@ -10223,13 +10225,13 @@
 +  },
 +  {
 +    "AllNotificationsTemplate": "_3GiOMfMgSIk-",
-+    "AppLogo": "VUZgk2EqYFc-",
-+    "AppLogoBackgroundImage": "UaxPBYKLKa4-",
++    "AppLogo": "_3pZEm3-ZiZ0-",
++    "AppLogoBackgroundImage": "_8PhZNdepSv8-",
 +    "AvatarStatus": "ZQ9KB1rwRQg-",
 +    "Body": "iq-v-asRRbU-",
 +    "Content": "_5TOP1rhjK9g-",
 +    "Count": "_4zm5jlLQxoY-",
-+    "DesktopToastTemplate": "ZNq5W-8f7zI-",
++    "DesktopToastTemplate": "PqHuV1F7Sv8-",
 +    "FriendInGameAppColor": "wBXWQ5Q8nYo-",
 +    "GroupMessageBody": "mADH00zHEAo-",
 +    "GroupMessageIcon": "EKQU7dK6jCY-",
@@ -10240,7 +10242,7 @@
 +    "IncomingCallToast": "_7RA2Xw2K40g-",
 +    "MarkedRead": "_8dzP2cjjs8I-",
 +    "Multiline": "ho1ru92H8AU-",
-+    "OnlineTitle": "Vjs8stJol7k-",
++    "OnlineTitle": "OBEJ2WRwdg0-",
 +    "StandardLogoDimensions": "XA47jRZ-kl4-",
 +    "StandardNotificationDescription": "uxNRiRH0W-8-",
 +    "StandardNotificationSubText": "ts49d7c2wyQ-",
@@ -12649,7 +12651,7 @@
      "duration-app-launch": "800ms",
      "narrowWidth": "500px",
      "vrgamepadui-floating-bar-popup-panel-height": "1024px",
-@@ -4736,4643 +8331,38 @@
+@@ -4736,4643 +8333,38 @@
      "vrgamepadui-floating-side-panel-width": "300px"
    },
    {
@@ -17313,7 +17315,7 @@
      "duration-app-launch": "800ms",
      "narrowWidth": "500px",
      "vrgamepadui-floating-bar-popup-panel-height": "1024px",
-@@ -9383,49 +8373,7 @@
+@@ -9383,49 +8375,7 @@
      "vrgamepadui-floating-side-panel-width": "300px"
    },
    {
@@ -17364,7 +17366,7 @@
      "BreakNarrow": "1158px",
      "BreakShort": "600px",
      "BreakTall": "1200px",
-@@ -9438,1020 +8386,892 @@
+@@ -9438,1020 +8388,892 @@
      "RightBreakUltraNarrow": "600px",
      "RightBreakUltraWide": "1826px",
      "RightBreakWide": "1500px",
@@ -19181,7 +19183,7 @@
    },
    {
      "BreakNarrow": "1158px",
-@@ -10459,43 +9279,42 @@
+@@ -10459,43 +9281,42 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19254,7 +19256,7 @@
      "duration-app-launch": "800ms",
      "narrowWidth": "500px"
    },
-@@ -10505,19 +9324,18 @@
+@@ -10505,19 +9326,18 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19279,7 +19281,7 @@
    },
    {
      "BreakNarrow": "1158px",
-@@ -10525,58 +9343,58 @@
+@@ -10525,58 +9345,58 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19383,7 +19385,7 @@
      "duration-app-launch": "800ms",
      "narrowWidth": "500px"
    },
-@@ -10586,49 +9404,44 @@
+@@ -10586,49 +9406,44 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19463,7 +19465,7 @@
    },
    {
      "BreakNarrow": "1158px",
-@@ -10636,16 +9449,16 @@
+@@ -10636,16 +9451,16 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19487,7 +19489,7 @@
      "RightBreakNarrow": "884px",
      "RightBreakUltraNarrow": "600px",
      "RightBreakUltraWide": "1826px",
-@@ -10658,27 +9471,26 @@
+@@ -10658,27 +9473,26 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19528,7 +19530,7 @@
      "duration-app-launch": "800ms"
    },
    {
-@@ -10687,34 +9499,34 @@
+@@ -10687,34 +9501,34 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19584,7 +19586,7 @@
      "duration-app-launch": "800ms"
    },
    {
-@@ -10723,9 +9535,9 @@
+@@ -10723,9 +9537,9 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19597,7 +19599,7 @@
      "GamepadUIBreakNarrow": "853px",
      "GamepadUIBreakShort": "500px",
      "GamepadUIBreakWide": "1280px",
-@@ -10741,35 +9553,32 @@
+@@ -10741,35 +9555,32 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19646,7 +19648,7 @@
      "duration-app-launch": "800ms"
    },
    {
-@@ -10778,11 +9587,11 @@
+@@ -10778,11 +9589,11 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19660,7 +19662,7 @@
      "RightBreakNarrow": "884px",
      "RightBreakUltraNarrow": "600px",
      "RightBreakUltraWide": "1826px",
-@@ -10795,21 +9604,35 @@
+@@ -10795,21 +9606,35 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19704,7 +19706,7 @@
    },
    {
      "BreakNarrow": "1158px",
-@@ -10817,37 +9640,20 @@
+@@ -10817,37 +9642,20 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19749,7 +19751,7 @@
    },
    {
      "BreakNarrow": "1158px",
-@@ -10855,7 +9661,146 @@
+@@ -10855,7 +9663,146 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -19897,7 +19899,7 @@
      "GamepadUIBreakNarrow": "853px",
      "GamepadUIBreakShort": "500px",
      "GamepadUIBreakWide": "1280px",
-@@ -10863,6 +9808,7 @@
+@@ -10863,6 +9810,7 @@
      "RightBreakUltraNarrow": "600px",
      "RightBreakUltraWide": "1826px",
      "RightBreakWide": "1500px",
@@ -19905,7 +19907,7 @@
      "duration-app-launch": "800ms"
    },
    {
-@@ -10871,177 +9817,32 @@
+@@ -10871,177 +9819,32 @@
      "BreakTall": "1200px",
      "BreakUltraWide": "2100px",
      "BreakWide": "1774px",
@@ -20102,7 +20104,7 @@
      "duration-app-launch": "800ms",
      "narrowWidth": "500px"
    },
-@@ -11055,17 +9856,17 @@
+@@ -11055,17 +9858,17 @@
      "GamepadUIBreakShort": "500px",
      "GamepadUIBreakWide": "1280px",
      "GridHeight": "152.8px",
@@ -20124,7 +20126,7 @@
      "duration-app-launch": "800ms",
      "narrowWidth": "500px"
    },
-@@ -11078,18 +9879,18 @@
+@@ -11078,18 +9881,18 @@
      "GamepadUIBreakNarrow": "853px",
      "GamepadUIBreakShort": "500px",
      "GamepadUIBreakWide": "1280px",
@@ -20151,7 +20153,7 @@
      "duration-app-launch": "800ms"
    },
    {
-@@ -11101,16 +9902,16 @@
+@@ -11101,16 +9904,16 @@
      "GamepadUIBreakNarrow": "853px",
      "GamepadUIBreakShort": "500px",
      "GamepadUIBreakWide": "1280px",
@@ -20174,7 +20176,7 @@
    },
    {
      "BreakNarrow": "1158px",
-@@ -11121,32 +9922,13 @@
+@@ -11121,32 +9924,13 @@
      "GamepadUIBreakNarrow": "853px",
      "GamepadUIBreakShort": "500px",
      "GamepadUIBreakWide": "1280px",
@@ -20210,7 +20212,7 @@
      "duration-app-launch": "800ms"
    },
    {
-@@ -11162,2645 +9944,2251 @@
+@@ -11162,2645 +9946,2251 @@
      "RightBreakUltraNarrow": "600px",
      "RightBreakUltraWide": "1826px",
      "RightBreakWide": "1500px",
@@ -25018,7 +25020,7 @@
      "vrgamepadui-floating-bar-popup-panel-height": "1024px",
      "vrgamepadui-floating-bar-popup-panel-width": "300px",
      "vrgamepadui-floating-keyboard-height": "279px",
-@@ -13809,199 +12197,209 @@
+@@ -13809,199 +12199,209 @@
      "vrgamepadui-floating-side-panel-width": "300px"
    },
    {
