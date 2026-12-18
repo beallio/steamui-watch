@@ -126,6 +126,43 @@ class ChainTest(unittest.TestCase):
             chains = json.loads((root / 'webpack_id_mappings.json').read_text())
             self.assertEqual(list(chains.values()), [{'100': '1', '110': '2', '200': '3'}])
 
+    def chains_for(self, dumps):
+        with tempfile.TemporaryDirectory(dir=TEMP) as directory:
+            root = Path(directory)
+            (root / 'webpack').mkdir()
+            (root / 'webpack-mappings').mkdir()
+            for version, payload in dumps:
+                (root / 'webpack' / f'{version}.json').write_text(json.dumps(payload))
+            subprocess.run([sys.executable, str(ROOT / 'webpack_id_mappings.py')], cwd=root,
+                           check=True, capture_output=True, text=True)
+            return list(json.loads((root / 'webpack_id_mappings.json').read_text()).values())
+
+    def test_a_module_missing_from_dumps_on_both_branches_keeps_its_history(self):
+        other = {'9': {'Other': 'other'}}
+        module = {'1': {'Panel': 'panel', 'Title': 'title'}}
+        chains = self.chains_for([
+            ('100.stable', {**other, **module}), ('110.beta', {**other, **module}),
+            ('200.stable', other), ('210.beta', other),
+            ('300.stable', {**other, '1': {**module['1'], 'Added': 'added'}}),
+        ])
+        self.assertCountEqual(chains, [
+            {'100': '9', '110': '9', '200': '9', '210': '9', '300': '9'},
+            {'100': '1', '110': '1', '300': '1'},
+        ])
+
+    def test_a_reused_id_with_other_classes_starts_a_new_history(self):
+        other = {'9': {'Other': 'other'}}
+        chains = self.chains_for([
+            ('100.stable', {**other, '1': {'Panel': 'panel'}}), ('110.beta', {**other, '1': {'Panel': 'panel'}}),
+            ('200.stable', other), ('210.beta', other),
+            ('300.stable', {**other, '1': {'Panel': 'changed'}}),
+        ])
+        self.assertCountEqual(chains, [
+            {'100': '9', '110': '9', '200': '9', '210': '9', '300': '9'},
+            {'100': '1', '110': '1'},
+            {'300': '1'},
+        ])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -146,6 +146,38 @@ if __name__ == "__main__":
     for x in first_stable_data.ids.keys():
         chains.append(Chain(first_stable.timestamp, first_stable_data.ids[x].id, False))
 
+    loaded = {}
+
+    def module_content(version : str, module_id : str) -> dict|None:
+        for x in files:
+            if x.timestamp == version:
+                if str(x) not in loaded:
+                    loaded[str(x)] = x.load().raw
+                if module_id in loaded[str(x)]:
+                    return loaded[str(x)][module_id]
+        return None
+
+    def is_class(value) -> bool:
+        # Same values classname_mappings.py skips: breakpoints such as 800px and localization strings.
+        return isinstance(value, str) and len(value) > 0 and not value[0].isnumeric() and " " not in value
+
+    def returning_chain(version : str, module_id : str, claimed : set) -> Chain|None:
+        """The history of a module that was missing from the builds since its last point and is back
+        with the same ID and the same classes. Old runtime dumps left out modules the client had not loaded."""
+        content = module_content(version, module_id)
+        best = None
+        for chain in chains:
+            last = max(chain.chain, key=int)
+            if chain in claimed or chain.chain[last] != module_id or int(last) >= int(version):
+                continue
+            old = module_content(last, module_id) or {}
+            shared = old.keys() & content.keys()
+            if not any(is_class(old[k]) for k in shared) or any(old[k] != content[k] for k in shared):
+                continue
+            if best is None or int(last) > int(max(best.chain, key=int)):
+                best = chain
+        return best
+
     for mapping in all_version_chain:
         success = 0
         fail = 0
@@ -167,6 +199,8 @@ if __name__ == "__main__":
                 chain.add(mapping.new_version.timestamp, new_module.dst, mapping.is_beta)
             elif existing_stable_chain_id in TRACKER and TRACKER[existing_stable_chain_id] not in claimed_chains:
                 chain : Chain = TRACKER[existing_stable_chain_id]
+                chain.add(mapping.new_version.timestamp, new_module.dst, mapping.is_beta)
+            elif (chain := returning_chain(mapping.new_version.timestamp, new_module.dst, claimed_chains)) is not None:
                 chain.add(mapping.new_version.timestamp, new_module.dst, mapping.is_beta)
             else:
                 chain = Chain(mapping.new_version.timestamp, new_module.dst, mapping.is_beta)
