@@ -9,6 +9,7 @@ The pipeline keeps continuing modules separate from new modules that look simila
 When an old module moves and Steam reuses its number, both modules keep separate histories.
 A module that splits in both branches must get the same reviewed mapping in each branch's transition; otherwise one history ends up owning two current modules and publishing stops with a chain conflict.
 When both branches publish the same client version, histories that reach the same module are joined so each module/version point keeps one history.
+A module that is missing from the builds for a while (older runtime dumps left out modules the client had not loaded) keeps its history when it comes back with the same ID and the same classes.
 Older generated class names remain valid through the seed data.
 See the [developer guide](https://github.com/beallio/steamui-watch/blob/main/DEVELOPER.md#generate-css-mappings-locally) for maintenance and test commands.
 
