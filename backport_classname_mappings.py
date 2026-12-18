@@ -15,6 +15,10 @@ def generate(data : dict, version : int, branch : str):
     dump = load_json(f"./webpack/{version}.{branch}.json", {})
     # Class names Steam's own CSS uses as plain classes; translating them would move a theme's rule off them.
     literal = set(load_json(f"./webpack-literals/{version}.{branch}.json", []))
+    # A class this build exports is a current class; as an older name of another property it would move
+    # a theme's rule off it. Twin modules with identical CSS can swap classes between builds.
+    current_classes = {value for module in dump.values() for value in module.values()
+                       if isinstance(value, str) and value and not value[0].isnumeric() and " " not in value}
     present = {}
     values = {}
 
@@ -75,7 +79,7 @@ def generate(data : dict, version : int, branch : str):
                 items.append(target[-1])
 
     for key in final:
-        final[key] = [x for x in final[key][:-1] if x not in literal] + final[key][-1:]
+        final[key] = [x for x in final[key][:-1] if x not in literal and x not in current_classes] + final[key][-1:]
 
     return final
 

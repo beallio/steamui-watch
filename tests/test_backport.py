@@ -104,6 +104,22 @@ class BackportTest(unittest.TestCase):
             {'3': {'Title': 'title_other'}})
         self.assertEqual(stable['old_Title'], ['_old_Title', 'home_Title', 'title'])
 
+    def test_a_class_the_build_uses_is_never_an_older_name_of_another_property(self):
+        # Twin modules with identical CSS swapped classes between builds 100 and 200.
+        stable, beta = backport({'200.stable.json': {'1': {'Panel': 'b'}, '2': {'Panel': 'a'}},
+                                 '200.beta.json': {'1': {'Panel': 'b'}, '2': {'Panel': 'a'}}},
+                                classname_mappings={
+            'versions': {'100': 'stable', '200': 'stable'},
+            'module_mappings': {
+                'one': {'name': 'one', 'ids': {'100': '1', '200': '1'},
+                        'classname_mappings': {'Panel': {'100': 'a', '200': 'b'}}},
+                'two': {'name': 'two', 'ids': {'100': '2', '200': '2'},
+                        'classname_mappings': {'Panel': {'100': 'b', '200': 'a'}}},
+            }})
+        for feed in (stable, beta):
+            self.assertEqual(feed['one_Panel'], ['_one_Panel', 'one_Panel', 'b'])
+            self.assertEqual(feed['two_Panel'], ['_two_Panel', 'two_Panel', 'a'])
+
 
 if __name__ == '__main__':
     unittest.main()
