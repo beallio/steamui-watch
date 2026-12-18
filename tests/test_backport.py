@@ -79,6 +79,31 @@ class BackportTest(unittest.TestCase):
         stable, _ = backport(DUMPS)
         self.assertEqual(stable['m_Launch'], ['_m_Launch', 'menu_Launch', 'Launch', 'launch_hash'])
 
+    def moved(self, extra_modules=None, extra_dump=None):
+        modules = {
+            'old': {'name': 'home', 'ids': {'100': '1', '200': '1', '300': '1'},
+                    'classname_mappings': {'Panel': {'100': 'panel'}, 'Title': {'100': 'title'}}},
+            'new': {'name': 'whatsnew', 'ids': {'200': '2', '300': '2'},
+                    'classname_mappings': {'Title': {'200': 'title', '300': 'title_now'}}},
+            **(extra_modules or {}),
+        }
+        dump = {'1': {'Panel': 'panel'}, '2': {'Title': 'title_now'}, **(extra_dump or {})}
+        return backport({'300.stable.json': dump, '300.beta.json': dump}, classname_mappings={
+            'versions': {'100': 'stable', '200': 'stable', '300': 'stable'}, 'module_mappings': modules})
+
+    def test_a_property_that_moved_to_another_module_follows_its_class(self):
+        stable, beta = self.moved()
+        for feed in (stable, beta):
+            self.assertEqual(feed['old_Title'], ['_old_Title', 'home_Title', 'title', 'title_now'])
+            self.assertEqual(feed['new_Title'], ['_new_Title', 'whatsnew_Title', 'title', 'title_now'])
+
+    def test_a_moved_property_with_two_possible_destinations_is_left_alone(self):
+        stable, _ = self.moved(
+            {'other': {'name': 'other', 'ids': {'200': '3', '300': '3'},
+                       'classname_mappings': {'Title': {'200': 'title', '300': 'title_other'}}}},
+            {'3': {'Title': 'title_other'}})
+        self.assertEqual(stable['old_Title'], ['_old_Title', 'home_Title', 'title'])
+
 
 if __name__ == '__main__':
     unittest.main()

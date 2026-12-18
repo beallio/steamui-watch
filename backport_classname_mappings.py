@@ -15,6 +15,8 @@ def generate(data : dict, version : int, branch : str):
     dump = load_json(f"./webpack/{version}.{branch}.json", {})
     # Class names Steam's own CSS uses as plain classes; translating them would move a theme's rule off them.
     literal = set(load_json(f"./webpack-literals/{version}.{branch}.json", []))
+    present = {}
+    values = {}
 
     for module_id in data["module_mappings"]:
         module = data["module_mappings"][module_id]
@@ -26,6 +28,7 @@ def generate(data : dict, version : int, branch : str):
                 final[key] = []
 
             items = sorted(module["classname_mappings"][classname_id].items(), key=lambda x: int(x[0]))
+            values[key] = {v for _, v in items}
 
             module_name = module["name"] if module["name"] is not None else f"_{module_id}"
 
@@ -49,11 +52,30 @@ def generate(data : dict, version : int, branch : str):
             # A beta build can have a lower number than the stable build without being part of it,
             # so the number order above can end on the other branch's class. This branch's dump is the truth.
             value = current.get(classname_id)
+            present[key] = value is not None
             if value in final[key]:
                 final[key].remove(value)
                 final[key].append(value)
 
-            final[key] = [x for x in final[key][:-1] if x not in literal] + final[key][-1:]
+    # A property can move to another module when a module splits; its class history then continues in the
+    # other module's list. Continue the old list there when exactly one current list holds its last class.
+    by_name = {}
+    for key in final:
+        by_name.setdefault(key.split("_", 1)[1], []).append(key)
+    for key, items in final.items():
+        if present[key] or items[-1] not in values[key]:
+            continue
+        moved = [other for other in by_name[key.split("_", 1)[1]]
+                 if other != key and present[other] and items[-1] in final[other][:-1]]
+        if len(moved) == 1:
+            target = final[moved[0]]
+            items.extend(x for x in target[target.index(items[-1]) + 1:] if x not in items)
+            if items[-1] != target[-1]:
+                items.remove(target[-1])
+                items.append(target[-1])
+
+    for key in final:
+        final[key] = [x for x in final[key][:-1] if x not in literal] + final[key][-1:]
 
     return final
 
