@@ -15,6 +15,8 @@ A class the current build exports is never listed as an older name of another pr
 Older generated class names remain valid through the seed data.
 See the [developer guide](https://github.com/beallio/steamui-watch/blob/main/DEVELOPER.md#generate-css-mappings-locally) for maintenance and test commands.
 
+After the CSS Loader 2.1 lists (`stable.json` and `beta.json`) are built, `python emit_mappings.py` writes `mappings.json` for CSS Loader 2.2. It combines both branches’ histories so the loader can select classes for the installed Steam version. The script checks retained builds and stops if the fork’s latest alias map differs from 2.1 for any class the branch still exports. Differences between removed classes are reported but do not block publication.
+
 
 
 ### Format:
