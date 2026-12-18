@@ -143,6 +143,14 @@ class HistoryPersistenceTest(WorkflowTest):
         (seed / "webpack" / "100.stable.json").write_text("{}")
         (seed / "webpack-mappings" / "seed.json").write_text("{}")
         (seed / "LICENSE").write_text("MIT")
+        (seed / "emit_mappings.py").write_text(textwrap.dedent('''
+            import json
+            from pathlib import Path
+            versions = {p.stem.split(".")[0]: ["stable"] for p in Path("webpack").glob("*.json")}
+            module = {"name": None, "ids": {v: "1" for v in versions}, "ignore_webpack_keys": [],
+                      "classname_mappings": {"Button": {v: "_button" for v in versions}}}
+            Path("mappings.json").write_text(json.dumps({"versions": versions, "module_mappings": {"id": module}}))
+        '''))
         git("init", "-q", "-b", "mapping-data", cwd=seed)
         git("add", ".", cwd=seed)
         git("-c", "user.name=seed", "-c", "user.email=seed@test", "commit", "-qm", "seed", cwd=seed)
@@ -152,7 +160,7 @@ class HistoryPersistenceTest(WorkflowTest):
         self.workspace = self.tmp / "workspace"
         self.workspace.mkdir()
         (self.workspace / "css_mappings.py").write_text(textwrap.dedent('''
-            import json, os, sys
+            import json, os, subprocess, sys
             from pathlib import Path
             repo, release = Path(sys.argv[1]), os.environ["RELEASE"]
             dump = repo / "webpack" / f"{release}.stable.json"
@@ -167,6 +175,7 @@ class HistoryPersistenceTest(WorkflowTest):
             history = sorted(p.stem for p in (repo / "webpack").glob("*.json"))
             for branch in ("stable", "beta"):
                 (repo / f"{branch}.json").write_text(json.dumps({"id": history}))
+            subprocess.run([sys.executable, "emit_mappings.py"], cwd=repo, check=True)
         '''))
 
     def publish(self, release):
@@ -188,6 +197,8 @@ class HistoryPersistenceTest(WorkflowTest):
         site = self.publish("300")
         self.assertEqual(json.loads((site / "stable.json").read_text()), {"id": ["100.stable", "200.stable", "300.stable"]})
         self.assertEqual(json.loads((site / "beta.json").read_text()), {"id": ["100.stable", "200.stable", "300.stable"]})
+        self.assertEqual(json.loads((site / "mappings.json").read_text())["versions"],
+                         {"100": ["stable"], "200": ["stable"], "300": ["stable"]})
         self.assertEqual((site / "LICENSE.txt").read_text(), "MIT")
         self.assertTrue({"webpack/200.stable.json", "webpack/300.stable.json", "webpack-mappings/100to200.json",
                          "webpack-mappings/200to300.json", "webpack-literals/200.stable.json",
@@ -198,6 +209,44 @@ class HistoryPersistenceTest(WorkflowTest):
         before = self.commits()
         self.publish("200")
         self.assertEqual(self.commits(), before)
+
+
+class MappingHistoryPublicationTest(WorkflowTest):
+    def test_missing_history_only_retains_valid_published_copy(self):
+        previous = json.dumps({"versions": {"100": ["beta"]}, "module_mappings": {"id": {
+            "name": "Menu", "ids": {"100": "1"}, "classname_mappings": {"Button": {"100": "_old"}},
+            "ignore_webpack_keys": [],
+        }}})
+        curl = self.tmp / "bin" / "curl"
+        curl.write_text('#!/bin/bash\ncp "$PUBLISHED_HISTORY" "${!#}"\n')
+        curl.chmod(0o755)
+
+        def prepare(runner):
+            site = runner / "steamui-watch" / "site"
+            site.mkdir(parents=True)
+            (site / "stable.json").write_text('{"id":["fresh-stable"]}')
+            (site / "beta.json").write_text('{"id":["fresh-beta"]}')
+
+        for body in (previous, '{"versions":{"100":"beta"}}', "not JSON", None):
+            with self.subTest(body=body):
+                published = self.tmp / "published-history.json"
+                if body is None:
+                    published.unlink(missing_ok=True)
+                else:
+                    published.write_text(body)
+                result, runner = self.run_step(
+                    "publish-mappings.yml", "Retain published mapping history if missing",
+                    cwd=WORKFLOWS.parent.parent, prepare=prepare, PUBLISHED_HISTORY=str(published),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("::warning::", result.stdout)
+                site = runner / "steamui-watch" / "site"
+                self.assertEqual(json.loads((site / "stable.json").read_text()), {"id": ["fresh-stable"]})
+                self.assertEqual(json.loads((site / "beta.json").read_text()), {"id": ["fresh-beta"]})
+                if body == previous:
+                    self.assertEqual((site / "mappings.json").read_text(), previous)
+                else:
+                    self.assertFalse((site / "mappings.json").exists())
 
 
 class CssClassesPublicationTest(WorkflowTest):

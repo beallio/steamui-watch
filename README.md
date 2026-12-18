@@ -28,6 +28,7 @@ When Valve updates the Steam Deck interface, it often scrambles the internal nam
 - Download the live theme translation lists directly if you need them:
   - [Stable theme list](https://beallio.github.io/steamui-watch/stable.json) (normal Steam Deck release)
   - [Beta theme list](https://beallio.github.io/steamui-watch/beta.json) (Steam Deck beta)
+  - [Combined Stable and Beta history](https://beallio.github.io/steamui-watch/mappings.json) (CSS Loader 2.2 and newer can pick the right theme names for your installed Steam version)
   - [Decky CSS classes feed](https://beallio.github.io/steamui-watch/decky-css-classes.json) (compact Stable + Beta class candidates for Decky plugins, independent of CSS Loader)
   - [Decky extras search list](https://beallio.github.io/steamui-watch/decky-extras-v2.json) (the [older format](https://beallio.github.io/steamui-watch/decky-extras.json) stays for plugins built with versions before 0.4.0)
   - [Steam icon names](https://beallio.github.io/steamui-watch/decky-icons.json) (the icon names in the current Stable and Beta releases)

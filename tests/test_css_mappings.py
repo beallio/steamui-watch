@@ -1,3 +1,4 @@
+import io
 import json
 import tempfile
 import unittest
@@ -57,6 +58,27 @@ class ExtractClassModulesTest(unittest.TestCase):
 
 
 class PipelineOutputTest(unittest.TestCase):
+    def _run_pipeline(self, repo, outputs):
+        (repo / "webpack").mkdir()
+        (repo / "webpack-literals").mkdir()
+        (repo / "css-fingerprints").mkdir()
+        for script in css_mappings.PIPELINE:
+            (repo / script).touch()
+        for suffix in css_mappings.BRANCHES.values():
+            (repo / "webpack" / f"100.{suffix}.json").write_text("{}")
+            (repo / "webpack-literals" / f"100.{suffix}.json").write_text("[]")
+            css_mappings.vite_css.save_fingerprint(
+                repo / "css-fingerprints" / f"{suffix}.json.gz",
+                {"schema": 1, "version": "100", "bundler": "webpack", "rules": [], "keyframes": {}},
+            )
+        generator = "from pathlib import Path\n"
+        for name, payload in outputs.items():
+            content = payload if isinstance(payload, str) else json.dumps(payload)
+            generator += f"Path({name!r}).write_text({content!r}, encoding='utf-8')\n"
+        (repo / css_mappings.PIPELINE[-1]).write_text(generator)
+        with mock.patch.object(css_mappings, "fetch_manifest", return_value=("100", {})):
+            return css_mappings.main([str(repo)])
+
     def test_pipeline_rejects_incompatible_outputs(self):
         for outputs in (
             {},
@@ -70,32 +92,41 @@ class PipelineOutputTest(unittest.TestCase):
             {"beta.json": {"module": ["ok", 1]}, "stable.json": {"module": ["ok"]}},
             {"beta.json": {"module": ["ok"]}, "stable.json": {"module": ["ok", None]}},
         ):
-            with self.subTest(outputs=outputs), tempfile.TemporaryDirectory() as tmp:
+            with self.subTest(outputs=outputs), tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit):
+                self._run_pipeline(Path(tmp), outputs)
+
+    def test_optional_history_keeps_only_fresh_valid_output(self):
+        outputs = {"stable.json": {"id": ["stable"]}, "beta.json": {"id": ["beta"]}}
+        module = {"name": None, "ids": {"100": "1"}, "classname_mappings": {"Button": {"100": "_new"}},
+                  "ignore_webpack_keys": []}
+        history = {"versions": {"100": ["stable", "beta"]}, "module_mappings": {"id": module}}
+        write = "from pathlib import Path\nPath('mappings.json').write_text({!r})\n"
+        valid = write.format(json.dumps(history))
+        for case, script in (
+            ("success", valid),
+            ("missing", None),
+            ("no output", ""),
+            ("failed after writing", valid + "raise SystemExit(1)\n"),
+            ("invalid JSON", write.format("{")),
+            ("empty branches", write.format(json.dumps({**history, "versions": {"100": []}}))),
+            ("unknown branch", write.format(json.dumps({**history, "versions": {"100": ["publicbeta"]}}))),
+            ("incomplete module", write.format(json.dumps({**history, "module_mappings": {"id": {"ids": {}}}}))),
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 repo = Path(tmp)
-                (repo / "webpack").mkdir()
-                for script in css_mappings.PIPELINE:
-                    (repo / script).touch()
-                for suffix in css_mappings.BRANCHES.values():
-                    (repo / "webpack" / f"100.{suffix}.json").write_text("{}")
-                (repo / "webpack-literals").mkdir()
-                for suffix in css_mappings.BRANCHES.values():
-                    (repo / "webpack-literals" / f"100.{suffix}.json").write_text("[]")
-                (repo / "css-fingerprints").mkdir()
-                for suffix in css_mappings.BRANCHES.values():
-                    css_mappings.vite_css.save_fingerprint(
-                        repo / "css-fingerprints" / f"{suffix}.json.gz",
-                        {"schema": 1, "version": "100", "bundler": "webpack", "rules": [], "keyframes": {}},
-                    )
-                generator = "from pathlib import Path\n"
-                for name, payload in outputs.items():
-                    content = payload if isinstance(payload, str) else json.dumps(payload)
-                    generator += f"Path({name!r}).write_text({content!r}, encoding='utf-8')\n"
-                (repo / css_mappings.PIPELINE[-1]).write_text(generator)
-                with (
-                    mock.patch.object(css_mappings, "fetch_manifest", return_value=("100", {})),
-                    self.assertRaises(SystemExit),
-                ):
-                    css_mappings.main([str(repo)])
+                output = repo / "mappings.json"
+                output.write_text(json.dumps({**history, "versions": {"99": ["stable"]}}))
+                if script is not None:
+                    (repo / "emit_mappings.py").write_text(script)
+                with mock.patch("sys.stderr", new_callable=io.StringIO) as stderr:
+                    self.assertEqual(self._run_pipeline(repo, outputs), 0)
+                for name, contents in outputs.items():
+                    self.assertEqual(json.loads((repo / name).read_text()), contents)
+                if case == "success":
+                    self.assertEqual(json.loads(output.read_text()), history)
+                else:
+                    self.assertFalse(output.exists())
+                    self.assertIn("warning: skipping mappings.json", stderr.getvalue())
 
     def test_no_pipeline_writes_the_dump_without_requiring_final_outputs(self):
         bundle = {"sp.js": '1:(e=>{e.exports={Button:"_hashed"}})',

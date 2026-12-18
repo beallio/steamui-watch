@@ -118,16 +118,54 @@ def download_bundle(fields):
 def download_sources(fields):
     return [text for name, text in download_bundle(fields).items() if name.endswith(".js")]
 
-def _validate_mapping_output(path):
+
+def _read_mapping_output(path):
     try:
         mappings = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, RecursionError) as error:
         raise SystemExit(f"{path.name}: cannot read valid mapping JSON: {error}") from error
     if not isinstance(mappings, dict) or not mappings:
         raise SystemExit(f"{path.name}: expected a nonempty JSON object")
-    for module_id, history in mappings.items():
+    return mappings
+
+
+def _validate_mapping_output(path):
+    for module_id, history in _read_mapping_output(path).items():
         if not isinstance(history, list) or not history or any(not isinstance(name, str) for name in history):
             raise SystemExit(f"{path.name}: history for {module_id!r} must be a nonempty list of strings")
+
+
+def validate_mapping_history(path):
+    """Check both generated and retained CSS Loader 2.2 histories before publication."""
+    history = _read_mapping_output(path)
+    versions = history.get("versions")
+    if not isinstance(versions, dict) or not versions:
+        raise SystemExit(f"{path.name}: expected a nonempty versions object")
+    for version, branches in versions.items():
+        if not isinstance(branches, list) or not branches or any(b not in BRANCHES.values() for b in branches):
+            raise SystemExit(f"{path.name}: expected stable or beta branches for version {version!r}")
+    modules = history.get("module_mappings")
+    if not isinstance(modules, dict) or not modules:
+        raise SystemExit(f"{path.name}: expected a nonempty module_mappings object")
+    for module_id, module in modules.items():
+        if not (isinstance(module, dict) and "name" in module and isinstance(module["name"], str | None)
+                and isinstance(module.get("ids"), dict) and isinstance(module.get("classname_mappings"), dict)
+                and isinstance(module.get("ignore_webpack_keys"), list)):
+            raise SystemExit(f"{path.name}: invalid mapping history for module {module_id!r}")
+
+
+def _emit_mapping_history(repo):
+    output = repo / "mappings.json"
+    output.unlink(missing_ok=True)  # A successful run must produce a new file.
+    try:
+        if not (repo / "emit_mappings.py").is_file():
+            raise FileNotFoundError("emit_mappings.py is missing")
+        print("running emit_mappings.py", flush=True)
+        subprocess.run([sys.executable, "emit_mappings.py"], cwd=repo, check=True)
+        validate_mapping_history(output)
+    except (OSError, subprocess.CalledProcessError, SystemExit) as error:
+        output.unlink(missing_ok=True)
+        print(f"warning: skipping mappings.json; keeping stable.json and beta.json: {error}", file=sys.stderr)
 
 
 def validate_matches(repo):
@@ -697,6 +735,7 @@ def main(argv=None):
             subprocess.run([sys.executable, script], cwd=args.mappings_repo, check=True)
         for branch in BRANCHES.values():
             _validate_mapping_output(args.mappings_repo / f"{branch}.json")
+        _emit_mapping_history(args.mappings_repo)
     return 0
 
 
