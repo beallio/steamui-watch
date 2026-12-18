@@ -11,6 +11,7 @@ A module that splits in both branches must get the same reviewed mapping in each
 When both branches publish the same client version, histories that reach the same module are joined so each module/version point keeps one history.
 A module that is missing from the builds for a while (older runtime dumps left out modules the client had not loaded) keeps its history when it comes back with the same ID and the same classes.
 A property that moves to another module when a module splits keeps its older names: its list continues to the class in the module that now holds the same class.
+A class the current build exports is never listed as an older name of another property, so a theme written for the current build keeps its classes.
 Older generated class names remain valid through the seed data.
 See the [developer guide](https://github.com/beallio/steamui-watch/blob/main/DEVELOPER.md#generate-css-mappings-locally) for maintenance and test commands.
 
