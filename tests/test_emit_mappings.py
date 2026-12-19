@@ -127,6 +127,18 @@ class EmitTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '300.stable'):
             check_history(data, self.repo)
 
+    def test_seeds_literal_in_every_retained_build_are_dropped_only_with_complete_lists(self):
+        self.inputs({'m': module({'Title': {'0': 'Plain', '1': 'Partial', '9': 'A'}}, {'9': '1', '300': '1'})}, {
+            '9.stable': {'1': {'Title': 'A'}}, '300.beta': {'1': {'Title': 'A'}},
+        })
+        self.write('webpack-literals/9.stable.json', ['Partial', 'Plain'])
+        self.write('webpack-literals/300.beta.json', ['Plain'])
+        history = build_mappings(self.repo)['module_mappings']['m']['classname_mappings']['Title']
+        self.assertEqual(history, {'1': 'Partial', '9': 'A', '300': 'A'})
+        (self.repo / 'webpack-literals' / '300.beta.json').unlink()
+        history = build_mappings(self.repo)['module_mappings']['m']['classname_mappings']['Title']
+        self.assertEqual(history, {'0': 'Plain', '1': 'Partial', '9': 'A', '300': 'A'})
+
     def test_branches_cannot_disagree_even_when_neither_changed(self):
         self.inputs({'m': module({'Panel': {'100': 'A', '150': 'B'}}, {'100': '1', '150': '1', '200': '1'})}, {
             '100.stable': {'1': {'Panel': 'A'}}, '150.beta': {'1': {'Panel': 'B'}},

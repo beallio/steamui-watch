@@ -118,6 +118,17 @@ def build_mappings(repo: Path) -> dict:
                 if isinstance(value, str) and (key not in versions or key not in module['ids'])
             }
 
+    literals = {path.stem: load(path) for path in sorted((repo / 'webpack-literals').glob('*.json'))}
+    # A seed name that every retained build's CSS uses as written is Steam's plain class, not an old name;
+    # translating it would move a theme's rule off it. Apply only when every retained build has a list.
+    if literals and all(f'{version}.{branch}' in literals for version, branches in versions.items()
+                        for branch in branches):
+        always = set.intersection(*(set(names) for names in literals.values()))
+        for module in modules.values():
+            for history in module['classname_mappings'].values():
+                for key in [key for key, value in history.items() if key not in versions and value in always]:
+                    del history[key]
+
     previous = {branch: {} for branch in BRANCHES}
     current = {}
     latest = {branch: max(branch_versions(versions, branch), key=int, default=None) for branch in BRANCHES}
@@ -147,7 +158,7 @@ def build_mappings(repo: Path) -> dict:
         'generated': datetime.now(UTC).isoformat(),
         'versions': versions,
         'module_mappings': modules,
-        'literals': {path.stem: load(path) for path in sorted((repo / 'webpack-literals').glob('*.json'))},
+        'literals': literals,
     }
 
 
