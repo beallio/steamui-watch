@@ -72,6 +72,17 @@ class ResolveTest(unittest.TestCase):
         for alias in ('retired', '500px', 'two words', 'other_branch'):
             self.assertEqual(fork[alias], 'title')
 
+    def test_fork_uses_the_root_builds_literals_when_forced_to_the_other_branch(self):
+        self.data['literals'] = {'20.beta': ['plain20'], '100.stable': ['plain100']}
+        self.data['module_mappings']['m']['classname_mappings']['Title'].update({'0': 'plain20', '1': 'plain100'})
+        self.assertEqual(resolve(self.data, '20', 'stable', False)['plain20'], 'beta')
+        forced_stable = resolve(self.data, '20', 'stable', True)
+        self.assertNotIn('plain20', forced_stable)
+        self.assertEqual(forced_stable['plain100'], 'beta')
+        forced_beta = resolve(self.data, '100', 'beta', True)
+        self.assertNotIn('plain100', forced_beta)
+        self.assertEqual(forced_beta['plain20'], 'stable')
+
 
 class EmitTest(unittest.TestCase):
     def setUp(self):

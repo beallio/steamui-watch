@@ -35,7 +35,13 @@ def resolve(data, version, branch, fork_rules: bool) -> dict[str, str]:
         raise ValueError(f'No matching {branch} version for {version}')
 
     aliases = {}
-    protected = set(data['literals'].get(f'{root}.{branch}', [])) if fork_rules else set()
+    literals = data['literals']
+    if root in same:
+        own = literals.get(f'{root}.{branch}', [])
+    else:
+        # An exact root can be a build of the other branch only; use that build's list.
+        own = next((literals[key] for b in ('stable', 'beta') if (key := f'{root}.{b}') in literals), [])
+    protected = set(own) if fork_rules else set()
     for chain, module in data['module_mappings'].items():
         name = module['name'] or f'_{chain}'
         current = fork_rules and root in module['ids']
