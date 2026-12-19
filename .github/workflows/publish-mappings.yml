@@ -73,6 +73,21 @@ jobs:
           mkdir "$TMPDIR/site"
           cp "$TMPDIR/mappings/stable.json" "$TMPDIR/mappings/beta.json" "$TMPDIR/site/"
           cp "$TMPDIR/mappings/LICENSE" "$TMPDIR/site/LICENSE.txt"
+          if [ -f "$TMPDIR/mappings/mappings.json" ]; then
+            cp "$TMPDIR/mappings/mappings.json" "$TMPDIR/site/"
+          fi
+      - name: Retain published mapping history if missing
+        run: |
+          dir="$RUNNER_TEMP/steamui-watch"
+          if [ -f "$dir/site/mappings.json" ]; then exit 0; fi
+          if curl --fail --location --silent --show-error --max-time 30 \
+              https://beallio.github.io/steamui-watch/mappings.json --output "$dir/previous-mappings.json" \
+            && uv run --locked --no-dev python -c 'import sys; from pathlib import Path; from css_mappings import validate_mapping_history; validate_mapping_history(Path(sys.argv[1]))' "$dir/previous-mappings.json"; then
+            mv "$dir/previous-mappings.json" "$dir/site/mappings.json"
+            echo "::warning::Publishing fresh Stable and Beta lists with the previous mappings.json."
+          else
+            echo "::warning::No valid mappings.json is available. Publishing fresh Stable and Beta lists without it."
+          fi
       - name: Generate and stage Decky CSS classes
         id: css_classes
         continue-on-error: true
