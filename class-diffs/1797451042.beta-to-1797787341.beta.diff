@@ -1,0 +1,47 @@
+--- webpack/1797451042.beta.json
++++ webpack/1797787341.beta.json
+@@ -1520,6 +1520,7 @@
+     "PinnedBody": "-CsHYj9b6ao-",
+     "PinnedTemplate": "WI-mJOsL-N4-",
+     "PinnedTemplateDesktop": "OR2e-Tj7t1c-",
++    "PinnedTemplateWeb": "KjCpS3gGZZs-",
+     "PlayerNickName": "l0C-JH139VU-",
+     "ProgressBar": "_29FYVkJLg3k-",
+     "ProgressLine": "_3ilZHvDZua4-",
+@@ -3849,6 +3850,8 @@
+     "State": "zz0u5E0qE-c-",
+     "Text": "-GD-brDCagI-",
+     "TopMargin": "_6EHyMEowCdA-",
++    "UseNSEWIconsforABXYToggle": "qHs612kAhW4-",
++    "UseNSEWIconsforABXYToggleDesc": "eb-PDyYXyik-",
+     "duration-app-launch": "800ms",
+     "narrowWidth": "500px",
+     "rumble-shake": "EhArvuMFVCc-"
+@@ -7857,6 +7860,7 @@
+     "EventTime": "mddqIlScOcI-",
+     "EventTimeSpan": "gqnK7zNeRhA-",
+     "Event_Title": "uSTq2c5RP68-",
++    "GameIcon": "pm7R4FXmyX8-",
+     "GameIconAndName": "MT95s3XfSEU-",
+     "GameName": "l-LiNZMxAiU-",
+     "GamepadUIBreakNarrow": "853px",
+@@ -9690,6 +9694,10 @@
+     "MouseWithin": "_7iKrpiRqfb4-",
+     "PhaseHighlight": "_3KmO16AefOA-",
+     "Positioner": "ntKPAM1NZ9k-"
++  },
++  {
++    "Body": "Mt-q5bmB8q4-",
++    "OfflineButton": "rR04UpTVfEE-"
+   },
+   {
+     "Body": "_6Ml70U-lywg-",
+@@ -13168,6 +13176,7 @@
+     "ObjectPosition": "_-5gZZ1l2Tv0-"
+   },
+   {
++    "OfflineButton": "h7VTB2G0C50-",
+     "OfflineSectionBody": "_5UPRr10HRlY-"
+   },
+   {
+
