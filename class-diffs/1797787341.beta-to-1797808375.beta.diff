@@ -1,0 +1,20 @@
+--- webpack/1797787341.beta.json
++++ webpack/1797808375.beta.json
+@@ -1466,6 +1466,8 @@
+     "AchievementIcon": "eAucNkMG8fU-",
+     "AchievementTextSection": "g8jFtJeCsLM-",
+     "AllNotificationsTemplate": "VpILZE0XFFc-",
++    "AppLogo": "kal6cxIxT80-",
++    "AppLogoBackgroundImage": "akSBflrW75s-",
+     "AvatarStatus": "DBZ71dmOhCs-",
+     "BatteryTemperature": "dQOQZVOEmrA-",
+     "Body": "mVeu1UaJrPw-",
+@@ -3845,6 +3847,7 @@
+     "Plus": "M-jjDD9vFq0-",
+     "RSSIContainer": "EY6COKJkBS8-",
+     "RSSIValue": "aKiIvltKmp4-",
++    "Rumble": "Sl1Q6e5q144-",
+     "SearchingForFrameControllersDesc": "_2uXl-psoO4A-",
+     "Separator": "hi6gG-ctBaY-",
+     "State": "zz0u5E0qE-c-",
+
