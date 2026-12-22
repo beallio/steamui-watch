@@ -200,9 +200,16 @@ class ReviewedPairsPipelineTest(unittest.TestCase):
                                           {"a.css": "._oldButton{width:123px}"}, old, "100"))
             (repo / "webpack" / "150.stable.json").write_text(json.dumps({"10": {"Button": "oldVite"}}))
             (repo / "webpack-mappings" / "150to200.json").write_text('{"new":[],"mapped":{}}')
+            # The next build already had the module back; 10 moved to 11 there and its ID was reused.
+            (repo / "webpack-mappings" / "200to250.json").write_text(json.dumps({
+                "new": [{"new": mid, "possible_mappings": {}} for mid in ("10", "20", "30")],
+                "mapped": {"10": {"new": "11", "possible_mappings": {}}},
+            }))
             self.run_main(repo, reviewed_path, bundle)
             dump = json.loads((repo / "webpack" / "200.stable.json").read_text())
             self.assertEqual(dump["20"], {"Lost2": "lostOther12-"})
+            following = json.loads((repo / "webpack-mappings" / "200to250.json").read_text())
+            self.assertEqual([e["new"] for e in following["new"]], ["10", "30"])
             doc = json.loads((repo / "webpack-mappings" / "150to200.json").read_text())
             self.assertIn("20", [e["new"] for e in doc["new"]])
 
