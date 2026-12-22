@@ -26,6 +26,16 @@
         "old": "_2xiNqpMzhZh4tVcBPD6z1W"
       }
     },
+    "17914": {
+      "Body": {
+        "new": "Mt-q5bmB8q4-",
+        "old": "_1TGl52GwsFQg3CXUYvThP-"
+      },
+      "OfflineButton": {
+        "new": "rR04UpTVfEE-",
+        "old": "_3UqWqpLBoer9DRaMO3UfCi"
+      }
+    },
     "20189": {
       "QuickAccessNotifications": {
         "new": "_1kAI3Rhcm7A-",
@@ -81,6 +91,10 @@
         "new": "elUsDdX4Q6k-",
         "old": "_2-p7shAZYrRijpaTU9bAFR"
       },
+      "GameIcon": {
+        "new": "pm7R4FXmyX8-",
+        "old": "_3tdftHFf8tvdJW34S-KwjR"
+      },
       "GameIconAndName": {
         "new": "MT95s3XfSEU-",
         "old": "_3_xMyCJAh_Dv99KgZ54P3j"
@@ -133,6 +147,18 @@
       }
     },
     "48248": {
+      "AppLogo": {
+        "new": "kal6cxIxT80-",
+        "old": "_3qFX5N8Q2I_EdL8pHXB-Vj"
+      },
+      "AppLogoBackgroundImage": {
+        "new": "akSBflrW75s-",
+        "old": "_3XtkzgJe4sMTq8cBZA9asR"
+      },
+      "PinnedTemplateWeb": {
+        "new": "KjCpS3gGZZs-",
+        "old": "_3mo3QwkH85jTeM4Heu7fjF"
+      },
       "PinnedTemplateDesktop": {
         "new": "OR2e-Tj7t1c-",
         "old": "_1-8YObrVay-md19IJJ5mDK"
@@ -164,6 +190,18 @@
       "NintendoSwitchLayoutToggleDesc": {
         "new": "jJCQpVgNkVU-",
         "old": "_3J9OdCswxSe0Vguxo8A17n"
+      },
+      "Rumble": {
+        "new": "Sl1Q6e5q144-",
+        "old": "_3r25xcDKWskqjPJJQqVa4S"
+      },
+      "UseNSEWIconsforABXYToggle": {
+        "new": "qHs612kAhW4-",
+        "old": "_1neyUfiDMSAe5d1Nm_k4Xw"
+      },
+      "UseNSEWIconsforABXYToggleDesc": {
+        "new": "eb-PDyYXyik-",
+        "old": "_1WEmUNqEeuq5YYXz3zSNBj"
       }
     },
     "66901": {
@@ -173,6 +211,10 @@
       }
     },
     "79390": {
+      "OfflineButton": {
+        "new": "h7VTB2G0C50-",
+        "old": "_1e_-NmxfEO0FOjLgw5HhsW"
+      },
       "OfflineSectionBody": {
         "new": "_5UPRr10HRlY-",
         "old": "_2dnxv1f3olKbOSmfSFezvJ"

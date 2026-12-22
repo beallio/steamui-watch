@@ -389,7 +389,9 @@ def _record_restored_modules(repo, version, suffix, restored, present=None):
 
 
 def _reconcile_outgoing_transitions(repo, version, present, removed=()):
-    """Drop cached matches whose source module vanished and preserve surviving target history."""
+    """Drop cached matches whose source module vanished and preserve surviving target history.
+
+    A module restored to the source continues under its own ID, so it is no longer new in the target."""
     for path in sorted((repo / "webpack-mappings").glob("*to*.json")):
         old_version, new_version = path.stem.split("to")
         if old_version != version:
@@ -398,7 +400,8 @@ def _reconcile_outgoing_transitions(repo, version, present, removed=()):
         doc = json.loads(raw)
         mapped = {key: entry for key, entry in doc["mapped"].items() if key in present}
         mapped_targets = [entry["new"] for key, entry in doc["mapped"].items() if key not in present]
-        listed = {entry["new"] for entry in doc["new"]} | {entry["new"] for entry in mapped.values()}
+        new = [entry for entry in doc["new"] if entry["new"] not in present or entry["new"] in mapped]
+        listed = {entry["new"] for entry in new} | {entry["new"] for entry in mapped.values()}
         additions = [target for target in mapped_targets if target not in listed]
         if removed:
             successor_ids = set()
@@ -407,9 +410,10 @@ def _reconcile_outgoing_transitions(repo, version, present, removed=()):
             for mid in sorted(set(removed) - present):
                 if mid in successor_ids and mid not in listed and mid not in additions:
                     additions.append(mid)
-        if len(mapped) == len(doc["mapped"]) and not additions:
+        if len(mapped) == len(doc["mapped"]) and len(new) == len(doc["new"]) and not additions:
             continue
         doc["mapped"] = mapped
+        doc["new"] = new
         listed.update(additions)
         for target in additions:
             doc["new"].append({"new": target, "possible_mappings": {}})
