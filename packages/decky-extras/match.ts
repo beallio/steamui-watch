@@ -86,12 +86,15 @@ export function projectV1(manifest: Manifest, previous: ManifestV1 | null): Mani
   return parseManifestV1({ schema: 1, revision: manifest.revision, components });
 }
 
+/** Exported values of the scanned modules, kept between searches of the same modules. */
+export type ModuleValues = { values: Set<unknown>; moduleObjects: Set<unknown> };
+
 /** All matches, deduplicated by identity. Self-contained so the probe can run the same function in Steam's page. */
-export function matchExtras(modules: Iterable<readonly [unknown, unknown]>, manifest: Manifest): Record<string, unknown[]> {
-  const values = new Set<any>();
+export function matchExtras(modules: Iterable<readonly [unknown, unknown]>, manifest: Manifest, scanned?: Partial<ModuleValues>): Record<string, unknown[]> {
+  const values: Set<any> = scanned?.values ?? new Set();
   // A Webpack module's exports object can itself be the target (Steam's icon registry on Stable): only `object` entries see these.
-  const moduleObjects = new Set<any>();
-  for (const [, module] of modules) {
+  const moduleObjects: Set<any> = scanned?.moduleObjects ?? new Set();
+  if (!scanned?.values) for (const [, module] of modules) {
     if (!module || (typeof module !== "object" && typeof module !== "function")) continue;
     if (typeof module === "object") moduleObjects.add(module);
     for (const key of Object.keys(module)) {
@@ -101,6 +104,7 @@ export function matchExtras(modules: Iterable<readonly [unknown, unknown]>, mani
       } catch { /* Some webpack getters belong to modules that did not initialize. */ }
     }
   }
+  if (scanned) Object.assign(scanned, { values, moduleObjects });
   // Source text and property names are read once per value, and only when an entry needs them.
   const memo = new Map<any, { component?: string | null; source?: string | null; keys?: Set<string> }>();
   const facts = (v: any) => {

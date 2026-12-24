@@ -1,4 +1,4 @@
-import { matchExtras, parseManifest, type Manifest } from "./match";
+import { matchExtras, parseManifest, type Manifest, type ModuleValues } from "./match";
 
 export const EXTRAS_URL = "https://beallio.github.io/steamui-watch/decky-extras-v2.json";
 const CACHE_KEY = "beallio:decky-extras:v2";
@@ -34,7 +34,9 @@ export function createExtrasRuntime(options: RuntimeOptions) {
 
   let manifest: Manifest = bundled;
   let moduleEntries: Array<readonly [unknown, unknown]> = [];
-  let resolutions = new Map<string, unknown>();
+  const scanned: Partial<ModuleValues> = {};
+  // Only names a plugin asked for: searching Steam's modules for every extra at once froze its UI for about 0.4 s.
+  let resolutions = new Map<string, unknown | null>();
   let initialized = false;
   let disposed = false;
   let attempted = false;
@@ -63,18 +65,22 @@ export function createExtrasRuntime(options: RuntimeOptions) {
     } catch { return null; }
   }
 
-  function computeResolutions(next: Manifest, previous: Map<string, unknown>, rejectLost = false): Map<string, unknown> {
-    const matches = matchExtras(moduleEntries, next);
-    const result = new Map<string, unknown>();
-    for (const name of options.names) {
-      const hits = matches[name];
-      if (hits?.length === 1) result.set(name, hits[0]);
-      else if (previous.has(name)) {
-        if (rejectLost) throw new Error(`Extras update loses the working ${name} finder`);
-        result.set(name, previous.get(name));
-      }
+  function find(name: string, source: Manifest): unknown | null {
+    const extra = source.extras[name];
+    if (!extra) return null;
+    const matches = matchExtras(moduleEntries, { ...source, extras: { [name]: extra } }, scanned)[name];
+    return matches.length === 1 ? matches[0] : null;
+  }
+
+  function resolve(name: string): unknown | null {
+    initialize();
+    if (!options.names.includes(name)) return null;
+    let value = resolutions.get(name);
+    if (value === undefined) {
+      value = find(name, manifest) ?? (manifest === bundled ? null : find(name, bundled));
+      resolutions.set(name, value);
     }
-    return result;
+    return value;
   }
 
   function initialize() {
@@ -83,17 +89,13 @@ export function createExtrasRuntime(options: RuntimeOptions) {
     try { moduleEntries = Array.from(options.modules()); }
     catch { moduleEntries = []; }
 
-    const baseline = computeResolutions(bundled, new Map());
     const cached = cachedManifest();
     if (cached && cached.revision > bundled.revision) {
       try {
         checkKinds(cached);
-        resolutions = computeResolutions(cached, baseline);
         manifest = cached;
-        return;
-      } catch { /* Keep the bundled definitions and resolutions. */ }
+      } catch { /* Keep the bundled definitions. */ }
     }
-    resolutions = baseline;
   }
 
   function notify() {
@@ -161,7 +163,12 @@ export function createExtrasRuntime(options: RuntimeOptions) {
       }
       if (candidate.revision > manifest.revision) {
         checkKinds(candidate);
-        const nextResolutions = computeResolutions(candidate, resolutions, true);
+        const nextResolutions = new Map<string, unknown | null>();
+        for (const [name, previous] of resolutions) {
+          const value = find(name, candidate);
+          if (value === null && previous !== null) throw new Error(`Extras update loses the working ${name} finder`);
+          nextResolutions.set(name, value);
+        }
         manifest = candidate;
         resolutions = nextResolutions;
         try { getStorage()?.setItem(CACHE_KEY, JSON.stringify(candidate)); }
@@ -196,10 +203,7 @@ export function createExtrasRuntime(options: RuntimeOptions) {
   }
 
   return {
-    get(name: string): unknown | null {
-      initialize();
-      return resolutions.get(name) ?? null;
-    },
+    get: resolve,
     start,
     refresh,
     subscribe(listener: () => void): () => void {

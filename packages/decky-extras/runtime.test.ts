@@ -298,3 +298,64 @@ test("request timeout aborts its bounded fetch", () => {
   unsubscribe();
   runtime.dispose();
 });
+
+function pair(revision: number, button: string, store: string) {
+  return {
+    schema: 2,
+    revision,
+    extras: {
+      RadioButton: { kind: "component", title: "Radio button", description: "", find: [[{ text: button }]] },
+      Store: { kind: "object", title: "Store", description: "", find: [[{ key: store }]] },
+    },
+  };
+}
+
+test("only a requested extra is searched for, and only once", () => {
+  let searches = 0;
+  let scans = 0;
+  const store = new Proxy({ m_store: 1 }, { ownKeys(target) { searches++; return Reflect.ownKeys(target); } });
+  const button = { render() { return "button"; } };
+  const module = { store, get button() { scans++; return button; } };
+  const runtime = createExtrasRuntime({
+    bundled: pair(1, "button", "m_store"),
+    names: ["RadioButton", "Store"],
+    modules: () => [["ui", module]],
+    storage: () => null,
+  });
+
+  expect(runtime.get("RadioButton")).toBe(button);
+  expect(searches).toBe(0);
+  expect(runtime.get("Store")).toBe(store);
+  expect(runtime.get("Store")).toBe(store);
+  expect(searches).toBe(1);
+  expect(scans).toBe(1);
+  expect(runtime.get("Unknown")).toBeNull();
+  runtime.dispose();
+});
+
+test("an update may lose an extra nobody asked for; it then resolves with its bundled finder", async () => {
+  const store = { m_store: 1 };
+  const button = { render() { return "button"; } };
+  const timers = fakeTimers();
+  const options = {
+    bundled: pair(1, "button", "m_store"),
+    names: ["RadioButton", "Store"],
+    modules: () => [["ui", { store, button }]] as const,
+    fetch: async () => response(pair(2, "button", "m_gone")),
+    storage: () => null,
+    now: () => 100_000,
+    setTimer: timers.set,
+    clearTimer: timers.clear,
+  };
+  const unasked = createExtrasRuntime(options);
+  expect(unasked.get("RadioButton")).toBe(button);
+  expect(await unasked.refresh()).toBe(true);
+  expect(unasked.get("Store")).toBe(store);
+  unasked.dispose();
+
+  const asked = createExtrasRuntime(options);
+  expect(asked.get("Store")).toBe(store);
+  expect(await asked.refresh()).toBe(false);
+  expect(asked.get("Store")).toBe(store);
+  asked.dispose();
+});
