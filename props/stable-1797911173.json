@@ -1,0 +1,734 @@
+{
+  "schema": 1,
+  "branch": "stable",
+  "version": "1797911173",
+  "revision": 8,
+  "components": {
+    "BottomButtons": {
+      "at": [
+        "chunk~5ad53110ba.js:yle",
+        "chunk~1fa4b8f2ff.js:sl"
+      ],
+      "props": [
+        "alignItems",
+        "children",
+        "navRef",
+        "topPadding"
+      ],
+      "notes": []
+    },
+    "CollapsibleContent": {
+      "at": [
+        "chunk~5ad53110ba.js:dK"
+      ],
+      "props": [
+        "collapsible",
+        "concise",
+        "details",
+        "expand",
+        "overview",
+        "suppressTransition"
+      ],
+      "notes": [
+        "unresolved base class in module chunk~5ad53110ba.js: unresolved member 5977820 in chunk~5ad53110ba.js",
+        "unresolved base class in module chunk~5ad53110ba.js: unresolved member 5986704 in chunk~5ad53110ba.js"
+      ]
+    },
+    "CompoundSlider": {
+      "at": [
+        "chunk~5ad53110ba.js:zue",
+        "chunk~1fa4b8f2ff.js:Kf"
+      ],
+      "props": [
+        "className",
+        "description",
+        "indentLevel",
+        "label",
+        "layout",
+        "sliders",
+        "useLeftRightParen"
+      ],
+      "notes": [
+        "unresolved spread in rendered props in module chunk~1fa4b8f2ff.js"
+      ]
+    },
+    "DialogHBar": {
+      "at": [
+        "chunk~5ad53110ba.js:eo",
+        "chunk~1fa4b8f2ff.js:fa"
+      ],
+      "props": [
+        "className"
+      ],
+      "notes": [
+        "props forwarded to native div; native attributes are not enumerated"
+      ]
+    },
+    "DialogReorderableList": {
+      "at": [
+        "chunk~5ad53110ba.js:Nue",
+        "chunk~1fa4b8f2ff.js:fo"
+      ],
+      "props": [
+        "children",
+        "onReorder"
+      ],
+      "notes": [
+        "unresolved base class in module chunk~1fa4b8f2ff.js: unresolved member 114831 in chunk~1fa4b8f2ff.js"
+      ]
+    },
+    "DialogRoundCheckboxField": {
+      "at": [
+        "chunk~5ad53110ba.js:To",
+        "chunk~1fa4b8f2ff.js:va"
+      ],
+      "props": [
+        "bottomSeparator",
+        "checked",
+        "className",
+        "color",
+        "controlled",
+        "description",
+        "disabled",
+        "highlightColor",
+        "label",
+        "onChange",
+        "tabIndex",
+        "tooltip"
+      ],
+      "notes": [
+        "props copied into object in module chunk~1fa4b8f2ff.js",
+        "unresolved base class in module chunk~1fa4b8f2ff.js: unresolved member 87130 in chunk~1fa4b8f2ff.js",
+        "unresolved spread in rendered props in module chunk~1fa4b8f2ff.js"
+      ]
+    },
+    "DialogSettingsSection": {
+      "at": [
+        "chunk~5ad53110ba.js:Ja",
+        "chunk~1fa4b8f2ff.js:Zi"
+      ],
+      "props": [
+        "children",
+        "className",
+        "label",
+        "labelId"
+      ],
+      "notes": [
+        "unsupported component wrapper mi in module chunk~1fa4b8f2ff.js"
+      ]
+    },
+    "DialogThreeButton": {
+      "at": [
+        "chunk~5ad53110ba.js:Xa",
+        "chunk~1fa4b8f2ff.js:ma"
+      ],
+      "props": [
+        "bCancelDisabled",
+        "bOKDisabled",
+        "bUpdateDisabled",
+        "focusButton",
+        "onCancel",
+        "onOK",
+        "onUpdate",
+        "strCancelText",
+        "strOKText",
+        "strUpdateText"
+      ],
+      "notes": []
+    },
+    "DialogTwoButton": {
+      "at": [
+        "chunk~5ad53110ba.js:wo",
+        "chunk~1fa4b8f2ff.js:pa"
+      ],
+      "props": [
+        "bCancelDisabled",
+        "bOKDisabled",
+        "className",
+        "focusButton",
+        "onCancel",
+        "onOK",
+        "strCancelText",
+        "strOKText"
+      ],
+      "notes": []
+    },
+    "DiscreteSlider": {
+      "at": [
+        "chunk~5ad53110ba.js:xue",
+        "chunk~1fa4b8f2ff.js:Xf"
+      ],
+      "props": [
+        "aria-label",
+        "aria-labelledby",
+        "bottomSeparator",
+        "childrenContainerWidth",
+        "clampMax",
+        "clampMin",
+        "className",
+        "description",
+        "disabled",
+        "dpadStep",
+        "editableValue",
+        "explainer",
+        "explainerTitle",
+        "extraNotchPadding",
+        "focusable",
+        "handleType",
+        "highlightOnFocus",
+        "icon",
+        "iconLocation",
+        "indentLevel",
+        "innerRef",
+        "isKeyNavTarget",
+        "label",
+        "layout",
+        "max",
+        "min",
+        "navRef",
+        "notchCount",
+        "notchLabels",
+        "notchTicksVisible",
+        "onActivate",
+        "onChange",
+        "onChangeComplete",
+        "onChangeStart",
+        "onOptionsActionDescription",
+        "onOptionsButton",
+        "padding",
+        "parentSliderRef",
+        "rValues",
+        "renderNotch",
+        "renderValue",
+        "resetValue",
+        "resetValueAppearance",
+        "resetValueSecondaryButtonDisabled",
+        "showBookendLabels",
+        "showHandle",
+        "showValue",
+        "step",
+        "stepSound",
+        "strValueSuffix",
+        "tabIndex",
+        "tooltip",
+        "trackForegroundVisible",
+        "trackStyleBackground",
+        "trackStyleOverride",
+        "trackTone",
+        "transparentBackground",
+        "validValues",
+        "value",
+        "valueSuffix"
+      ],
+      "notes": [
+        "props passed to helper Gf in module chunk~1fa4b8f2ff.js",
+        "unresolved base class in module chunk~1fa4b8f2ff.js: unresolved member 195492 in chunk~1fa4b8f2ff.js",
+        "unresolved spread in rendered props in module chunk~1fa4b8f2ff.js",
+        "unsupported component wrapper Z in module chunk~fac4c69429.js"
+      ]
+    },
+    "DropDownControlButton": {
+      "at": [
+        "chunk~1fa4b8f2ff.js:fl"
+      ],
+      "props": [
+        "aria-label",
+        "aria-labelledby",
+        "arrowClassName",
+        "children",
+        "className",
+        "disabled",
+        "onClick",
+        "onMouseDown",
+        "onMouseUp",
+        "onPointerCancel",
+        "onPointerDown",
+        "onPointerUp",
+        "onSubmit",
+        "onTouchCancel",
+        "onTouchEnd",
+        "onTouchStart",
+        "opened",
+        "svgicon"
+      ],
+      "notes": [
+        "unsupported component wrapper Z in module chunk~fac4c69429.js"
+      ]
+    },
+    "DropDownLabelDescription": {
+      "at": [
+        "chunk~5ad53110ba.js:Ds",
+        "chunk~1fa4b8f2ff.js:co"
+      ],
+      "props": [
+        "description",
+        "descriptionVisibility",
+        "icon",
+        "iconVisibility",
+        "strClassNames",
+        "strTitleClassNames",
+        "title",
+        "upperDescription",
+        "upperDescriptionVisibility"
+      ],
+      "notes": []
+    },
+    "ExpandableOverflow": {
+      "at": [
+        "chunk~5ad53110ba.js:DG"
+      ],
+      "props": [
+        "buttonClass",
+        "children",
+        "className",
+        "classNameWhenExpanded",
+        "classNameWhenHidden",
+        "collapseString",
+        "expandString",
+        "nMaxRows",
+        "pxOverflowHeight",
+        "suppressMask",
+        "suppressTransitions"
+      ],
+      "notes": [
+        "unresolved base class in module chunk~5ad53110ba.js: unresolved member 5910568 in chunk~5ad53110ba.js"
+      ]
+    },
+    "FieldDescription": {
+      "at": [
+        "chunk~5ad53110ba.js:Ls",
+        "chunk~1fa4b8f2ff.js:ec"
+      ],
+      "props": [
+        "accessibilityId",
+        "children",
+        "className"
+      ],
+      "notes": []
+    },
+    "FieldSeparator": {
+      "at": [
+        "chunk~5ad53110ba.js:Po",
+        "chunk~1fa4b8f2ff.js:fc"
+      ],
+      "props": [
+        "className"
+      ],
+      "notes": []
+    },
+    "GamepadPage": {
+      "at": [
+        "chunk~5ad53110ba.js:r5"
+      ],
+      "props": [
+        "background",
+        "children",
+        "className",
+        "contentMaxWidth",
+        "flexed",
+        "flow-children",
+        "focusClassName",
+        "focusWithinClassName",
+        "headerVisibility",
+        "minimumOpacity",
+        "navRef",
+        "onActivate",
+        "onCancel",
+        "padForFooter",
+        "padForHeader",
+        "ref",
+        "scrollDirection",
+        "scrollPaddingBottom",
+        "scrollPaddingLeft",
+        "scrollPaddingRight",
+        "scrollPaddingTop",
+        "scrollable",
+        "style"
+      ],
+      "notes": [
+        "props passed to helper se in module chunk~6780060d19.js",
+        "unresolved spread in rendered props in module chunk~6780060d19.js"
+      ]
+    },
+    "LabelValueField": {
+      "at": [
+        "chunk~5ad53110ba.js:Os",
+        "chunk~1fa4b8f2ff.js:rc"
+      ],
+      "props": [
+        "accessibilityId",
+        "bottomSeparator",
+        "children",
+        "childrenContainerWidth",
+        "childrenLayout",
+        "className",
+        "description",
+        "disabled",
+        "explainer",
+        "explainerTitle",
+        "focusable",
+        "highlightOnFocus",
+        "icon",
+        "iconLocation",
+        "indentLevel",
+        "inlineWrap",
+        "label",
+        "layout",
+        "navRef",
+        "onActivate",
+        "onClick",
+        "padding",
+        "spacingBetweenLabelAndChild",
+        "tooltip",
+        "transparentBackground",
+        "verticalAlignment"
+      ],
+      "notes": [
+        "dynamic prop key may override forwarded props in module chunk~1fa4b8f2ff.js",
+        "props passed to helper se in module chunk~6780060d19.js",
+        "unresolved spread in rendered props in module chunk~1fa4b8f2ff.js",
+        "unresolved spread in rendered props in module chunk~6780060d19.js"
+      ]
+    },
+    "LoadingThrobber": {
+      "at": [
+        "chunk~5ad53110ba.js:dpe",
+        "chunk~6b8ddcaac8.js:PY"
+      ],
+      "props": [
+        "color",
+        "size",
+        "trackColor"
+      ],
+      "notes": []
+    },
+    "PagedSettings": {
+      "at": [
+        "chunk~1fa4b8f2ff.js:rs"
+      ],
+      "props": [
+        "PageListItemComponent",
+        "PageListSeparatorComponent",
+        "bNoHeaderPadding",
+        "bottomControls",
+        "className",
+        "disablePageListScrolling",
+        "eInitialFocus",
+        "hideList",
+        "onPageRequested",
+        "page",
+        "pages",
+        "renderPageContent",
+        "showTitle",
+        "startingPage",
+        "stylesheet",
+        "title",
+        "toggleHideList",
+        "topControls"
+      ],
+      "notes": []
+    },
+    "PasswordInput": {
+      "at": [
+        "chunk~5ad53110ba.js:dle",
+        "chunk~1fa4b8f2ff.js:gl"
+      ],
+      "props": [
+        "bAlwaysShowClearAction",
+        "bShowClearAction",
+        "bShowCopyAction",
+        "className",
+        "description",
+        "fnStrValidateURL",
+        "focusOnMount",
+        "inlineControls",
+        "label",
+        "maxChars",
+        "mustBeEmail",
+        "mustBeNumeric",
+        "mustBeURL",
+        "onChange",
+        "rangeMax",
+        "rangeMin",
+        "requiredLabel",
+        "size",
+        "tooltip",
+        "value"
+      ],
+      "notes": [
+        "props passed to helper CheckProps in module chunk~1fa4b8f2ff.js",
+        "unresolved base class in module chunk~1fa4b8f2ff.js: unresolved member 94408 in chunk~1fa4b8f2ff.js",
+        "unsupported component wrapper En in module chunk~fac4c69429.js"
+      ]
+    },
+    "PinInput": {
+      "at": [
+        "chunk~5ad53110ba.js:Kle",
+        "chunk~1fa4b8f2ff.js:bl"
+      ],
+      "props": [
+        "autoFocus",
+        "className",
+        "digitClassName",
+        "digits",
+        "onChange",
+        "onEnterKeyPress",
+        "strEnterKeyLabel",
+        "type",
+        "validateDigit",
+        "value"
+      ],
+      "notes": []
+    },
+    "RadioButton": {
+      "at": [
+        "chunk~5ad53110ba.js:qo",
+        "chunk~1fa4b8f2ff.js:Fa"
+      ],
+      "props": [
+        "children",
+        "role",
+        "value"
+      ],
+      "notes": [
+        "unsupported component wrapper Z in module chunk~fac4c69429.js"
+      ]
+    },
+    "RadioGroup": {
+      "at": [
+        "chunk~5ad53110ba.js:xs",
+        "chunk~1fa4b8f2ff.js:Pa"
+      ],
+      "props": [
+        "centeredPillStyle",
+        "children",
+        "classNames",
+        "descriptionId",
+        "disabled",
+        "flow-children",
+        "focusClassName",
+        "focusWithinClassName",
+        "labelId",
+        "onActivate",
+        "onCancel",
+        "onChange",
+        "ref",
+        "role",
+        "value"
+      ],
+      "notes": [
+        "props passed to helper se in module chunk~6780060d19.js",
+        "unresolved spread in rendered props in module chunk~6780060d19.js"
+      ]
+    },
+    "SectionHeader": {
+      "at": [
+        "chunk~5ad53110ba.js:KU"
+      ],
+      "props": [
+        "as",
+        "className",
+        "label",
+        "level",
+        "noLeftPadding",
+        "renderContextMenu",
+        "showRule",
+        "tooltip"
+      ],
+      "notes": [
+        "unsupported component value LogicalExpression in module chunk~5ad53110ba.js"
+      ]
+    },
+    "SegmentedCharacterInput": {
+      "at": [
+        "chunk~5ad53110ba.js:_u",
+        "chunk~b0b4327181.js:uu"
+      ],
+      "props": [
+        "allowCharacter",
+        "autoFocus",
+        "backupCode",
+        "disabled",
+        "length",
+        "loading",
+        "onChange",
+        "onPaste",
+        "tone",
+        "value"
+      ],
+      "notes": []
+    },
+    "SquareActionButton": {
+      "at": [
+        "chunk~5ad53110ba.js:hJ"
+      ],
+      "props": [
+        "className",
+        "disabled",
+        "flow-children",
+        "focusClassName",
+        "focusWithinClassName",
+        "grow",
+        "onActivate",
+        "onCancel",
+        "onClick",
+        "ref",
+        "showFocusRing",
+        "square",
+        "variant"
+      ],
+      "notes": [
+        "props passed to helper se in module chunk~6780060d19.js",
+        "unresolved spread in rendered props in module chunk~6780060d19.js"
+      ]
+    },
+    "StackedConfirmButtons": {
+      "at": [
+        "chunk~5ad53110ba.js:ble",
+        "chunk~1fa4b8f2ff.js:ha"
+      ],
+      "props": [
+        "bDisableSecondary",
+        "className",
+        "classNamePrimary",
+        "onCancel",
+        "onPrimary",
+        "onSecondary",
+        "strCancelButtonText",
+        "strPrimaryButtonText",
+        "strSecondaryButtonText"
+      ],
+      "notes": []
+    },
+    "SteamAvatar": {
+      "at": [
+        "chunk~5ad53110ba.js:oh"
+      ],
+      "props": [
+        "children",
+        "className",
+        "size",
+        "statusPosition",
+        "statusStyle",
+        "strAvatarURL"
+      ],
+      "notes": [
+        "props forwarded to native div; native attributes are not enumerated"
+      ]
+    },
+    "TextArea": {
+      "at": [
+        "chunk~5ad53110ba.js:Gle",
+        "chunk~1fa4b8f2ff.js:fs"
+      ],
+      "props": [
+        "nMaxHeight",
+        "nMinHeight",
+        "onBlur",
+        "onClick",
+        "onCut",
+        "onKeyUp",
+        "onPaste"
+      ],
+      "notes": [
+        "unresolved base class in module chunk~1fa4b8f2ff.js: unresolved member 135419 in chunk~1fa4b8f2ff.js",
+        "unsupported component wrapper En in module chunk~fac4c69429.js"
+      ]
+    },
+    "TextButton": {
+      "at": [
+        "chunk~5ad53110ba.js:ko",
+        "chunk~1fa4b8f2ff.js:da"
+      ],
+      "props": [
+        "children",
+        "className",
+        "disabled",
+        "onClick",
+        "onMouseDown",
+        "onMouseUp",
+        "onPointerCancel",
+        "onPointerDown",
+        "onPointerUp",
+        "onSubmit",
+        "onTouchCancel",
+        "onTouchEnd",
+        "onTouchStart",
+        "svgicon"
+      ],
+      "notes": [
+        "unsupported component wrapper Z in module chunk~fac4c69429.js"
+      ]
+    },
+    "TextTooltip": {
+      "at": [
+        "chunk~5ad53110ba.js:uc",
+        "chunk~fac4c69429.js:Un",
+        "chunk~1fa4b8f2ff.js:nt",
+        "chunk~6b8ddcaac8.js:At",
+        "chunk~25756a3d72.js:xe",
+        "chunk~a19d1add1e.js:le"
+      ],
+      "props": [
+        "bNavStop",
+        "children",
+        "toolTipContent"
+      ],
+      "notes": [
+        "props copied into object in module chunk~fac4c69429.js",
+        "unresolved spread in rendered props in module chunk~fac4c69429.js"
+      ]
+    },
+    "ToggleRow": {
+      "at": [
+        "chunk~5ad53110ba.js:Ps",
+        "chunk~1fa4b8f2ff.js:Ii"
+      ],
+      "props": [
+        "className",
+        "disabled",
+        "label",
+        "onChange",
+        "value"
+      ],
+      "notes": []
+    },
+    "VRDashboardBarSmallButton": {
+      "at": [
+        "chunk~5ad53110ba.js:N4"
+      ],
+      "props": [
+        "active",
+        "children",
+        "className",
+        "flow-children",
+        "focusClassName",
+        "focusWithinClassName",
+        "focusable",
+        "onActivate",
+        "onCancel",
+        "onPopupVisibilityChanged",
+        "popupContents",
+        "refBarPopopHandle",
+        "style",
+        "tooltip"
+      ],
+      "notes": [
+        "props passed to helper se in module chunk~6780060d19.js",
+        "unresolved spread in rendered props in module chunk~6780060d19.js"
+      ]
+    },
+    "WarningBox": {
+      "at": [
+        "chunk~5ad53110ba.js:_q"
+      ],
+      "props": [
+        "body",
+        "heading",
+        "rightColumn",
+        "type"
+      ],
+      "notes": []
+    }
+  }
+}
