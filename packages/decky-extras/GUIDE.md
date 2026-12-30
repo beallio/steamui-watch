@@ -110,6 +110,34 @@ const { PinInput, SegmentedCharacterInput, PasswordInput, TextArea } = extras;
 <TextArea value={notes} onChange={setNotes} />                            // notes that grow
 ```
 
+On current Steam clients, `PinInput` can also label the Enter key of Steam's on-screen keyboard and run your action when the user presses it:
+
+```tsx
+import { useState } from "react";
+import { DialogButton } from "@decky/ui";
+import { extras } from "@beallio/decky-extras";
+
+const { PinInput } = extras;
+
+function PairingForm({ pair }: { pair: (pin: string) => void }) {
+  const [pin, setPin] = useState("");
+  const ready = pin.length === 4;
+  const submit = () => {
+    if (ready) pair(pin);
+  };
+  return <>
+    <PinInput digits={4} value={pin} onChange={setPin} validateDigit={(digit: string) => /^\d$/.test(digit)}
+      onEnterKeyPress={submit} strEnterKeyLabel="Pair" />
+    <DialogButton disabled={!ready} onClick={submit}>Pair</DialogButton>
+  </>;
+}
+```
+
+- Without `validateDigit`, `PinInput` also accepts letters.
+- Steam calls `onEnterKeyPress` for an incomplete PIN too, so check the length.
+- Keep the button. The Enter key of a hardware keyboard does not call `onEnterKeyPress`, and older Steam clients ignore both keyboard props.
+- The on-screen keyboard stays open after `onEnterKeyPress`.
+
 ### Dialogs and confirmations
 
 Inside a modal (for example one opened with `showModal` from `@decky/ui`), use Steam's button rows so the buttons match Steam's dialogs:
@@ -241,3 +269,12 @@ A third test plugin, with the package 0.6.0 build, checked the patterns in the Q
 - A click on an `IconBrowser` cell called `onSelect` once.
 
 That test did not cover Steam Stable, a physical Deck, or a visual check of the drawing.
+
+On 2026-12-30 the `PairingForm` example ran in a Steam dialog in Gaming Mode on the same VM, this time on Steam Stable 1797911173, with the package 0.7.1 source and a virtual controller:
+
+- The Enter key of Steam's on-screen keyboard showed the label. With 2 digits it did not call `pair`; with 4 digits it called `pair` once, and the keyboard stayed open.
+- `validateDigit` rejected a letter. Without it, the letter was accepted.
+- After B closed the keyboard, D-pad down reached the Pair button, and A called `pair`.
+- A simulated hardware Enter key did not call `onEnterKeyPress`.
+
+That test did not cover the Quick Access menu, Steam Beta, or a physical Deck.
