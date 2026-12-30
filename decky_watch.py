@@ -22,7 +22,7 @@ from typing import NamedTuple
 from css_mappings import BRANCHES, download_sources, extract_class_modules, fetch_manifest
 from vite_css import is_vite_bundle
 
-LOADER = "decky-loader bb5d537379baea66e163061b20341afa60d3e191"
+LOADER = "decky-loader 425374b36576764e1d922708f05b94fdb005afbf"
 
 type Text = str | re.Pattern[str]
 
@@ -101,7 +101,6 @@ FINDERS = (
     # Not copied on purpose: components/modals/filepicker/patches/library.ts (the m_history store search).
     # patches/index.ts has its import and call commented out, so the loader never runs it. Add it back
     # if the fork enables that patch; the copies job would likely miss the uncommented call.
-    classes(LOADER, "Markdown: EventDetailsBody", "EventDetailsBody"),
     classes(LOADER, "DropdownMultiselect: classes", "DropDownControlButton", "duration-app-launch"),
     classes(LOADER, "stable boot: toastClasses", "ShortTemplate", "StandardTemplateContainer", webpack_only=True),
     classes(LOADER, "stable boot: tabsClasses", "TabCount", "TabTitle", webpack_only=True),
