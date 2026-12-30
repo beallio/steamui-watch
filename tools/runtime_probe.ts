@@ -21,8 +21,8 @@
  * and the exit status only reports errors.
  * With --snapshot-dir, each branch whose finders all pass also gets SNAPSHOT_DIR/<stable|beta>-<version>.decky-ui-<version>.json:
  * for every finder result that is a Steam object, where Steam exports it and its fingerprint.
- * With --props-dir, it also records observed prop names for every extra component, following forwarded props (Webpack only).
- * Only names and analysis notes are saved; Valve's factory source stays in memory.
+ * With --props-dir, it also records observed prop names for every extra component, following forwarded props.
+ * Only names and analysis notes are saved; Valve's source stays in memory.
  * With --baseline-dir, failing reports include conservative repair suggestions checked by object identity on both branches.
  * See docs/background.md, "Headless runtime trial" and "Finder snapshots". The loader's React-tree
  * finders need the Gaming Mode window, which this page never draws.
@@ -348,7 +348,6 @@ type ProbeResult = {
   extras: Record<string, number | string>;
   snapshot: Record<string, { at: string[]; [key: string]: unknown }>;
   icons: { names: string[]; directional: string[] } | null;
-  factories?: Record<string, string>;
 };
 
 /** A CDP connection. `send`'s T is the protocol's result shape for `method`; it is not checked. */
@@ -713,8 +712,11 @@ if (import.meta.main) {
       const page = await openSteamPage(root, runWork);
       pages.push(page);
       const out = await page.evaluate<ProbeResult>(PROBE(files, page.isVite, args["extras-only"]));
-      if (args["props-dir"] && !page.isVite && Object.values(out.extras).every((count) => count === 1)) {
-        out.factories = await page.evaluate<Record<string, string>>(`(() => {
+      let sources: Record<string, string> | undefined;
+      if (args["props-dir"] && Object.entries(out.extras).every(([name, count]) => isExtraPassing(name, count, page.isVite))) {
+        sources = page.isVite
+          ? Object.fromEntries(await Promise.all([...new Bun.Glob("*.js").scanSync(root)].map(async (file) => [file, await Bun.file(join(root, file)).text()])))
+          : await page.evaluate<Record<string, string>>(`(() => {
           let require;
           window.webpackChunksteamui.push([[Symbol("prop-surface")], {}, (r) => { require = r; }]);
           return Object.fromEntries(Object.entries(require.m).map(([id, factory]) => [id, Function.prototype.toString.call(factory)]));
@@ -735,13 +737,15 @@ if (import.meta.main) {
         await Bun.write(join(args["icons-dir"], `${branch}-${version}.json`), JSON.stringify(snapshot, null, 2) + "\n");
         console.log(`${label}: SteamIcons: ${out.icons.names.length} names (${out.icons.directional.length} directional)`);
       }
-      if (args["props-dir"] && out.factories) {
-        const entries = Object.fromEntries(Object.keys(componentsOf(extras)).map((name) => {
-          const at = out.snapshot["extras:" + name]?.at;
+      if (args["props-dir"] && sources) {
+        const found = Object.keys(componentsOf(extras)).filter((name) => out.extras[name] === 1);
+        const entries = Object.fromEntries(found.map((name) => {
+          // An ES module scope is named by its URL; the content hash changes with each build.
+          const at = out.snapshot["extras:" + name]?.at.map((location) => location.replace(/\?[^:]*/, ""));
           if (!at?.length) throw new Error(`${label}: ${name} has no exported identity for prop analysis`);
           return [name, at];
         }));
-        const surfaces = analyzeProps(out.factories, entries);
+        const surfaces = analyzeProps(sources, entries, page.isVite ? "esm" : "webpack");
         const [branch, version] = report === "local" ? ["local", "0"] : report.split("-");
         const components = Object.fromEntries(Object.entries(surfaces).map(([name, surface]) => [name, { at: entries[name], ...surface }]));
         await Bun.write(join(args["props-dir"], `${branch}-${version}.json`), JSON.stringify({

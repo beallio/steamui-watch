@@ -89,6 +89,22 @@ test("ignores component additions and removals when comparing prop names", async
   expect(await readdir(out)).toEqual(["stable-200.reference.md"]);
 });
 
+test("accepts an ES-module snapshot without an extra that is optional there, but no other gap", async () => {
+  const now = snapshot("stable", "200", ["children", "checked"]);
+  now.components.RadioButton.at = ["chunk~5ad53110ba.js:qo"];
+  delete now.components.CalloutMessage;
+  await save(baseline, "stable", "100", ["children"]);
+  await writeFile(join(current, "stable-200.json"), JSON.stringify(now));
+  await generateReports(current, baseline, out);
+  const report = await readFile(join(out, "stable-200.md"), "utf8");
+  expect(report).toContain("Added: `checked`");
+  expect(report).not.toContain("## CalloutMessage");
+
+  delete now.components.TextButton;
+  await writeFile(join(current, "stable-200.json"), JSON.stringify(now));
+  await expect(generateReports(current, baseline, out)).rejects.toThrow("must match the canonical manifest");
+});
+
 test("rejects unsupported schema and malformed component data", async () => {
   const unsupported = snapshot("stable", "100", ["children"]);
   unsupported.schema = 2;

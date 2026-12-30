@@ -111,7 +111,7 @@ The report includes the baseline name, old and candidate export locations, match
 
 For toast dismissal, the browser check verifies that `NotificationStore.RemoveGroupFromTray` and `NotificationStore.RemoveFromToastsWhere` are callable. The source-text check looks for both method names.
 
-The browser uses a `SteamClient` stand-in, not a real Steam client. React-tree finders still need Gaming Mode. The file picker's `m_history` store search (`patches/library.ts`) is not copied: the loader has that patch commented out. Prop recording (`--props-dir`) needs Webpack module factories and runs on Webpack clients only. Confirm failures on a Steam Deck or SteamOS VM.
+The browser uses a `SteamClient` stand-in, not a real Steam client. React-tree finders still need Gaming Mode. The file picker's `m_history` store search (`patches/library.ts`) is not copied: the loader has that patch commented out. Confirm failures on a Steam Deck or SteamOS VM.
 
 ## Discover and watch extra-component props
 
@@ -124,11 +124,11 @@ bun tools/props_report.ts "$scratch/extra-props" \
   --out-dir "$scratch/extra-prop-reports"
 ```
 
-The baseline directory is the `props/` folder from a `finder-data` checkout. It can be absent for the first run. The probe writes `<stable|beta>-<version>.json` only when every extra has one distinct match. An unrelated official finder failure does not prevent extra-prop analysis. With `--bundle-dir`, the output is `local-0.json`; the report tool can generate a local reference without a version comparison.
+The baseline directory is the `props/` folder from a `finder-data` checkout. It can be absent for the first run. The probe writes `<stable|beta>-<version>.json` only when every extra has one distinct match. On ES-module clients, an extra that is optional there (`VITE_OPTIONAL_EXTRAS`, today `CalloutMessage`) can be missing and is left out of the file. An unrelated official finder failure does not prevent extra-prop analysis. With `--bundle-dir`, the output is `local-0.json`; the report tool can generate a local reference without a version comparison.
 
-`tools/prop_surface.ts` uses the installed Acorn parser. It resolves webpack exports and re-exports, reads destructured and member props (including reads inside default expressions), and follows props passed through `jsx`, `jsxs`, and `createElement`, including `forwardRef`, `memo`, class bases, and a uniquely resolved Gaming Mode component override. Rest omissions, later overwritten props, and positional `createElement` children are excluded from the forwarded names. Sibling forwarding paths are checked separately.
+`tools/prop_surface.ts` uses the installed Acorn parser. It reads Webpack module factories, or the bundle's chunk files on ES-module clients, where a location is `chunk file:variable`. It resolves exports, imports and re-exports, reads destructured and member props (including reads inside default expressions), and follows props passed through `jsx`, `jsxs`, and `createElement`, including `forwardRef`, `memo`, class bases, and a uniquely resolved Gaming Mode component override. Rest omissions, later overwritten props, and positional `createElement` children are excluded from the forwarded names. Sibling forwarding paths are checked separately.
 
-These are observed names, not a complete or guaranteed prop contract. Types, requiredness, defaults, and meaning remain unknown. Dynamic access, helper calls, object copies, custom wrappers, unresolved targets, and ambiguous overrides produce uncertainty notes. Native HTML attributes are not enumerated. Module factory source stays in memory; saved observations and references contain no source bodies.
+These are observed names, not a complete or guaranteed prop contract. Types, requiredness, defaults, and meaning remain unknown. Dynamic access, helper calls, object copies, custom wrappers, unresolved targets, and ambiguous overrides produce uncertainty notes. Native HTML attributes are not enumerated. Steam's source stays in memory; saved observations and references contain no source bodies.
 
 The report tool writes a `<branch>-<version>.reference.md` author reference for every snapshot. It compares prop-name sets against the newest strictly older snapshot of the same branch and writes `<branch>-<version>.md` when names were added or removed. A missing or older-schema baseline seeds the history without a change alert. Component additions or removals in our manifest are not reported as Steam prop changes.
 

@@ -142,6 +142,28 @@ test("follows imported memo targets in their own module scope", () => {
   });
 });
 
+test("follows ES module imports, re-exports and Gaming Mode providers across chunks", () => {
+  const chunks = {
+    "library.js": `import{X as a,L as b}from"./chunk~b.js?contenthash=B1";import*as n from"./chunk~c.js?contenthash=C1";
+      var Screen=q.forwardRef(function(e,t){let{own:r,...i}=e,o=(0,h.useComponent)(\`Field\`,b);return(0,j.jsxs)(\`div\`,{children:[(0,j.jsx)(o,{...i,fixed:1}),(0,j.jsx)(n.Leaf,{...i})]})});
+      export{Screen as S};`,
+    // A chunk that only passes on another chunk's exports.
+    "chunk~b.js": `import{L as l}from"./chunk~c.js?contenthash=C1";export{l as L};export{S as X,Leaf as default}from"./library.js?contenthash=L1";`,
+    "chunk~c.js": `function Leaf(e){return(0,j.jsx)(\`span\`,{...e,title:e[\`aria-label\`]})}function L(e){return e.fallbackOnly}export{Leaf,L};`,
+    "chunk~d.js": `function Game(e){return e.fixed&&e.gameOnly}function P(){return(0,j.jsx)(c.Provider,{value:{Field:Game}})}export{P as t};`,
+    "broken.js": "export default (",
+  };
+
+  const expected = { props: ["aria-label", "gameOnly", "own"], notes: ["props forwarded to native span; native attributes are not enumerated"] };
+  // An importing chunk's variable is the same component as the variable in its home chunk.
+  expect(analyzeProps(chunks, { Home: ["library.js:Screen"], Imported: ["library.js:a"], Lost: ["library.js:gone"], Broken: ["broken.js:x"] }, "esm")).toEqual({
+    Home: expected,
+    Imported: expected,
+    Lost: { props: [], notes: ["missing export library.js:gone"] },
+    Broken: { props: [], notes: ["missing or unparsable module broken.js"] },
+  });
+});
+
 test("retains prop reads inside declaration, assignment and parameter defaults", () => {
   const factories = {
     "1": factory(`

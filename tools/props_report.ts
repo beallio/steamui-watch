@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import extrasData from "../packages/decky-extras/extras.json";
 import { componentsOf, parseManifest } from "../packages/decky-extras/match";
+import { VITE_OPTIONAL_EXTRAS } from "./runtime_probe";
 
 type Surface = { at: string[]; props: string[]; notes: string[] };
 type Snapshot = {
@@ -62,7 +63,7 @@ function validateSnapshot(value: unknown, file: string, expected: { branch: stri
     if (!object(raw)) return invalid(file, `components.${name} must be an object`);
     hasOnlyKeys(raw, ["at", "props", "notes"], file, `components.${name}`);
     const at = strings(raw.at, file, `components.${name}.at`);
-    if (!at.length || at.some((location) => !/^[\w$.-]+:[\w$.-]+$/.test(location))) {
+    if (!at.length || at.some((location) => !/^[\w$.~-]+:[\w$.-]+$/.test(location))) {
       return invalid(file, `components.${name}.at must contain export locations`);
     }
     components[name] = {
@@ -71,7 +72,7 @@ function validateSnapshot(value: unknown, file: string, expected: { branch: stri
       notes: strings(raw.notes, file, `components.${name}.notes`),
     };
   }
-  if (!baseline && (canonicalNames.some((name) => !components[name]) ||
+  if (!baseline && (canonicalNames.some((name) => !components[name] && !VITE_OPTIONAL_EXTRAS.has(name)) ||
       Object.keys(components).some((name) => !canonicalNames.includes(name)))) {
     return invalid(file, "current snapshot components must match the canonical manifest");
   }

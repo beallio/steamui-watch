@@ -7,7 +7,9 @@ type Alias = { omitted: Set<string>; unknown: boolean };
 const EMPTY_ALIAS: Alias = { omitted: new Set(), unknown: false };
 type Module = {
   id: string;
+  /** The Webpack factory function, or the whole ES module. */
   factory: Ast;
+  body: Ast;
   parents: WeakMap<object, Ast>;
   locals: Map<string, Ast>;
   requires: Map<string, string>;
@@ -132,6 +134,34 @@ function propertyValue(property: Ast): Ast | undefined {
   return property?.type === "Property" && property.kind !== "get" && property.kind !== "set" ? property.value : undefined;
 }
 
+const exportedName = (node: Ast): string => node.type === "Identifier" ? node.name : String(node.value);
+/** The bundle's chunks all sit in one folder and import each other as `./name.js?contenthash=…`. */
+const chunkId = (source: Ast): string => String(source.value).replace(/^\.\//, "").split("?")[0];
+
+/** Static imports and export lists; the bundler does not emit `export` on a declaration. */
+function collectModuleBindings(module: Module): void {
+  for (const statement of module.body.body) {
+    if (statement.type === "ImportDeclaration") {
+      const id = chunkId(statement.source);
+      for (const specifier of statement.specifiers) {
+        if (specifier.type === "ImportNamespaceSpecifier") module.requires.set(specifier.local.name, id);
+        else module.imports.set(specifier.local.name, { id, key: specifier.type === "ImportSpecifier" ? exportedName(specifier.imported) : "default" });
+      }
+    } else if (statement.type === "ExportNamedDeclaration") {
+      for (const specifier of statement.specifiers) {
+        const key = exportedName(specifier.exported);
+        let value = specifier.local;
+        if (statement.source) {
+          // `export{a as b}from`: no local variable, so give the import a name no source can use.
+          value = { type: "Identifier", name: `export ${key}` };
+          module.imports.set(value.name, { id: chunkId(statement.source), key: exportedName(specifier.local) });
+        }
+        module.exports.set(key, value);
+      }
+    }
+  }
+}
+
 function getterValue(node: Ast): Ast {
   if (!isFunction(node)) return node;
   if (node.body?.type !== "BlockStatement") return node.body;
@@ -139,7 +169,22 @@ function getterValue(node: Ast): Ast {
   return returned?.argument;
 }
 
-export function analyzeProps(factories: Record<string, string>, entries: Record<string, string[]>): Record<string, PropSurface> {
+/** The bundler writes plain strings as templates (`div`); read them as the string literals they are. */
+function literalTemplates(root: Ast): void {
+  walk(root, (node) => {
+    if (node.type !== "TemplateLiteral" || node.expressions.length) return;
+    node.type = "Literal";
+    node.value = node.quasis[0].value.cooked;
+  });
+}
+
+/**
+ * Prop names each component in `entries` reads, itself or in the components it forwards its props to.
+ * Webpack: `factories` maps module IDs to factory source, and an entry is `module:export key`.
+ * ES modules: it maps chunk file names to file source, and an entry is `file:top-level variable`.
+ */
+export function analyzeProps(factories: Record<string, string>, entries: Record<string, string[]>,
+  format: "webpack" | "esm" = "webpack"): Record<string, PropSurface> {
   const modules = new Map<string, Module | null>();
   const providerCache = new Map<string, Resolved[]>();
 
@@ -152,9 +197,13 @@ export function analyzeProps(factories: Record<string, string>, entries: Record<
     }
     let factory: Ast;
     try {
-      const program = parse(`(${source})`, { ecmaVersion: "latest" }) as unknown as Ast;
-      factory = strip(program.body?.[0]?.expression);
-      if (!isFunction(factory)) throw new Error("factory is not a function");
+      if (format === "esm") factory = parse(source, { ecmaVersion: "latest", sourceType: "module" }) as unknown as Ast;
+      else {
+        const program = parse(`(${source})`, { ecmaVersion: "latest" }) as unknown as Ast;
+        factory = strip(program.body?.[0]?.expression);
+        if (!isFunction(factory)) throw new Error("factory is not a function");
+      }
+      literalTemplates(factory);
     } catch {
       modules.set(id, null);
       return null;
@@ -163,6 +212,7 @@ export function analyzeProps(factories: Record<string, string>, entries: Record<
     const module: Module = {
       id,
       factory,
+      body: format === "esm" ? factory : factory.body,
       parents: parentMap(factory),
       locals: new Map(),
       requires: new Map(),
@@ -211,7 +261,7 @@ export function analyzeProps(factories: Record<string, string>, entries: Record<
       }
       for (const child of children(node)) collectTopLevel(child);
     };
-    collectTopLevel(factory.body);
+    collectTopLevel(module.body);
 
     const exportObject = (node: Ast) => {
       node = strip(node);
@@ -263,7 +313,8 @@ export function analyzeProps(factories: Record<string, string>, entries: Record<
       }
       for (const child of children(node)) collectExports(child);
     };
-    collectExports(factory.body);
+    if (format === "esm") collectModuleBindings(module);
+    else collectExports(module.body);
 
     const collectAssignments = (node: Ast) => {
       if (!isNode(node)) return;
@@ -280,7 +331,7 @@ export function analyzeProps(factories: Record<string, string>, entries: Record<
       }
       for (const child of children(node)) collectAssignments(child);
     };
-    collectAssignments(factory.body);
+    collectAssignments(module.body);
     return module;
   };
 
@@ -349,7 +400,7 @@ export function analyzeProps(factories: Record<string, string>, entries: Record<
       if (!factories[id]?.includes(name) || !factories[id]?.includes(".Provider")) continue;
       const module = parseModule(id);
       if (!module) continue;
-      walk(module.factory.body, (node) => {
+      walk(module.body, (node) => {
         if (!isElementCall(node)) return;
         const target = strip(node.arguments?.[0]);
         if (target?.type !== "MemberExpression" || memberKey(target) !== "Provider") return;
@@ -805,12 +856,12 @@ export function analyzeProps(factories: Record<string, string>, entries: Record<
         notes.add(`missing or unparsable module ${id}`);
         continue;
       }
-      const value = module.exports.get(key);
-      if (!value) {
+      const found = format === "esm" ? module.locals.has(key) || module.imports.has(key) : module.exports.has(key);
+      if (!found) {
         notes.add(`missing export ${id}:${key}`);
         continue;
       }
-      const resolved = resolveExport(id, key, new Set());
+      const resolved = format === "esm" ? resolveExpr(module, { type: "Identifier", name: key }) : resolveExport(id, key, new Set());
       const surface = analyzeComponent(resolved, new Set(), 0);
       for (const prop of surface.props) props.add(prop);
       for (const note of surface.notes) notes.add(note);
