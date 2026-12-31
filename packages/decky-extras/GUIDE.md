@@ -14,7 +14,7 @@ Your plugin bundles the package. It works with the standard Decky Loader and off
 Start from a normal Decky plugin (for example the [decky-plugin-template](https://github.com/SteamDeckHomebrew/decky-plugin-template)) that builds with `@decky/rollup`. Then add the package:
 
 ```sh
-npm install https://github.com/beallio/steamui-watch/releases/download/decky-extras-v0.6.0/beallio-decky-extras-0.6.0.tgz
+npm install https://github.com/beallio/steamui-watch/releases/download/decky-extras-v0.7.1/beallio-decky-extras-0.7.1.tgz
 ```
 
 Do not change the Rollup setup. `@decky/rollup` already maps `react` to Steam's React and `@decky/ui` to the loader's library, and it bundles this package into your `dist/index.js`.
