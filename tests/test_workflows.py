@@ -454,6 +454,51 @@ class ExtrasPublicationTest(WorkflowTest):
                 self.assertNotEqual(result.returncode, 0)
 
 
+@unittest.skipUnless(shutil.which("bun"), "needs Bun for the link updater")
+class InstallLinksTest(WorkflowTest):
+    STEP = "Update the Decky extras install links"
+    LINK = "npm install https://github.com/o/r/releases/download/decky-extras-v{0}/beallio-decky-extras-{0}.tgz\n"
+
+    def setUp(self):
+        super().setUp()
+        package = self.tmp / "seed" / "packages" / "decky-extras"
+        package.mkdir(parents=True)
+        shutil.copy(WORKFLOWS.parent.parent / "packages" / "decky-extras" / "install_links.ts", package)
+        (package / "package.json").write_text('{"version": "0.10.0"}')
+        (package / "README.md").write_text(self.LINK.format("0.7.1") + "Packages before 0.7.1 differ.\n")
+        (package / "GUIDE.md").write_text(self.LINK.format("0.6.0"))
+        self.workspace = self.tmp / "seed"
+        git("init", "-q", "-b", "main", cwd=self.workspace)
+        git("add", ".", cwd=self.workspace)
+        git("-c", "user.name=seed", "-c", "user.email=seed@test", "commit", "-qm", "seed", cwd=self.workspace)
+        self.remote = self.tmp / "remote.git"
+        git("clone", "-q", "--bare", str(self.workspace), str(self.remote), cwd=self.tmp)
+        self.state["remote"] = f"file://{self.remote}"
+
+    def remote_git(self, *args):
+        return subprocess.run(["git", *args], cwd=self.remote, check=True, capture_output=True, text=True).stdout
+
+    def test_links_follow_the_release_once(self):
+        for _ in range(2):  # the second run finds current links and commits nothing
+            result, _runner = self.run_step("publish-mappings.yml", self.STEP, cwd=self.workspace)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.remote_git("show", "main:packages/decky-extras/README.md"),
+                         self.LINK.format("0.10.0") + "Packages before 0.7.1 differ.\n")
+        self.assertEqual(self.remote_git("show", "main:packages/decky-extras/GUIDE.md"), self.LINK.format("0.10.0"))
+        self.assertEqual(self.remote_git("log", "-1", "--format=%ae", "main").strip(), BOT)
+        self.assertEqual(self.remote_git("rev-list", "--count", "main").strip(), "2")
+
+    def test_rejected_push_only_warns(self):
+        hook = self.remote / "hooks" / "pre-receive"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        result, _runner = self.run_step("publish-mappings.yml", self.STEP, cwd=self.workspace)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("::warning::Could not push the install links", result.stdout)
+        self.assertEqual(self.remote_git("rev-list", "--count", "main").strip(), "1")
+
+
 @unittest.skipUnless(shutil.which("bun"), "needs Bun for guide metadata validation")
 class GuidePublicationTest(WorkflowTest):
     def _valid_guide_data(self):

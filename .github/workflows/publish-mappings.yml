@@ -292,6 +292,22 @@ jobs:
           gh release create "$tag" "$TMPDIR/beallio-decky-extras-$version.tgz" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Decky extras $version" \
             --notes "Extra Steam components for plugins on standard Decky Loader. Install the attached package with npm or pnpm. Finder updates download from the steamui-watch Pages site; no custom loader is required."
+      # On every run, not only after a new release, so a failed push is repaired by the next run.
+      # A push with GITHUB_TOKEN starts no workflow.
+      - name: Update the Decky extras install links
+        if: steps.extras.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main="$RUNNER_TEMP/steamui-watch/main"
+          version=$(bun -p 'require("./packages/decky-extras/package.json").version')
+          gh repo clone "$GITHUB_REPOSITORY" "$main" -- --branch main --depth 1
+          bun "$main/packages/decky-extras/install_links.ts" "$version"
+          if git -C "$main" diff --quiet; then exit 0; fi
+          git -C "$main" -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -am "docs(decky-extras): update the install links to $version"
+          git -C "$main" push origin HEAD:main || echo "::warning::Could not push the install links; the next run tries again."
       - name: Open an issue for new mappings
         # always(): report retained versions even if deployment failed.
         if: always()

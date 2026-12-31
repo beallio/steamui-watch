@@ -210,7 +210,7 @@ bun packages/decky-extras/build.ts --outdir "$scratch/decky-extras-package"
 npm pack "$scratch/decky-extras-package" --pack-destination "$scratch"
 ```
 
-After Pages deploys, the workflow creates a `decky-extras-v<version>` GitHub release with the installable tarball if the release does not exist. Old releases are never replaced, so existing plugin lock files keep working. Finder-only changes need a manifest revision bump but no package version bump. No npm credentials are needed.
+After Pages deploys, the workflow creates a `decky-extras-v<version>` GitHub release with the installable tarball if the release does not exist. It then commits the new version to the install links in the package's `README.md` and `GUIDE.md` on `main` (`install_links.ts`), so do not edit those links by hand, and pull `main` after a release. Old releases are never replaced, so existing plugin lock files keep working. Finder-only changes need a manifest revision bump but no package version bump. No npm credentials are needed.
 
 ## Publishing and retained history
 
