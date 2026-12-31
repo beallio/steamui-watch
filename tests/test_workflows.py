@@ -488,6 +488,16 @@ class InstallLinksTest(WorkflowTest):
         self.assertEqual(self.remote_git("log", "-1", "--format=%ae", "main").strip(), BOT)
         self.assertEqual(self.remote_git("rev-list", "--count", "main").strip(), "2")
 
+    def test_rerun_of_an_older_version_keeps_newer_links(self):
+        stale = self.tmp / "stale"
+        (stale / "packages" / "decky-extras").mkdir(parents=True)
+        (stale / "packages" / "decky-extras" / "package.json").write_text('{"version": "0.9.0"}')
+        for workspace in (self.workspace, stale):
+            result, _runner = self.run_step("publish-mappings.yml", self.STEP, cwd=workspace)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.remote_git("show", "main:packages/decky-extras/GUIDE.md"), self.LINK.format("0.10.0"))
+        self.assertEqual(self.remote_git("rev-list", "--count", "main").strip(), "2")
+
     def test_rejected_push_only_warns(self):
         hook = self.remote / "hooks" / "pre-receive"
         hook.parent.mkdir(exist_ok=True)

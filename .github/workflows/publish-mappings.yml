@@ -302,6 +302,8 @@ jobs:
           main="$RUNNER_TEMP/steamui-watch/main"
           version=$(bun -p 'require("./packages/decky-extras/package.json").version')
           gh repo clone "$GITHUB_REPOSITORY" "$main" -- --branch main --depth 1
+          # A re-run of an old commit must not move the links back; the run for main's own version sets them.
+          if [ "$(jq -r .version "$main/packages/decky-extras/package.json")" != "$version" ]; then exit 0; fi
           bun "$main/packages/decky-extras/install_links.ts" "$version"
           if git -C "$main" diff --quiet; then exit 0; fi
           git -C "$main" -c user.name='github-actions[bot]' \
