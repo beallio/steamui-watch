@@ -278,3 +278,11 @@ On 2026-12-30 the `PairingForm` example ran in a Steam dialog in Gaming Mode on 
 - A simulated hardware Enter key did not call `onEnterKeyPress`.
 
 That test did not cover the Quick Access menu, Steam Beta, or a physical Deck.
+
+On the same day, a test plugin built with `@decky/rollup` from the package 0.8.0 build ran in the Quick Access menu on the same VM and Steam version. It was installed from a ZIP and uninstalled afterwards:
+
+- `RadioGroup`, `ToggleRow`, the sort selector of `ListHeader`, the `DetailRow` button and a plain `Focusable` styled with `tokens` all responded to the virtual controller, and the `tokens` focus ring was drawn.
+- `findSteamValue("RouterHistoryStore")` followed a page change, and `refreshExtras()` downloaded the definitions (HTTP 200).
+- Uninstalling the plugin ran its unload hook.
+
+That test did not cover Steam Beta or a physical Deck.
