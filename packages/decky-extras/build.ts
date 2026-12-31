@@ -2,6 +2,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { setInstallVersion } from "./install_links";
 import { componentsOf, parseManifest } from "./match";
 
 const { values } = parseArgs({ options: { outdir: { type: "string" } }, strict: true, allowPositionals: false });
@@ -49,6 +50,12 @@ export declare function ListHeader<T extends string = string>(props: ListHeaderP
 export type DetailItem = { icon?: string; text: React.ReactNode };
 export type DetailRowProps = { title: React.ReactNode; details?: readonly DetailItem[]; value?: React.ReactNode; actions?: React.ReactNode };
 export declare function DetailRow(props: DetailRowProps): React.ReactElement;
+export declare const tokens: {
+  color: { textPrimary: string; textBody: string; textSecondary: string; divider: string };
+  text: { title: React.CSSProperties; caps: React.CSSProperties };
+  /** Render css in a style element once, and pass className as a Focusable's focusClassName. */
+  focusRing: { className: string; css: string };
+};
 export declare const CSS_CLASSES_URL: string;
 export type CssClassesManifest = { schema: 1; revision: number; classes: Record<string, string[]> };
 export type CssRuleLike = { selectorText?: unknown; cssRules?: ArrayLike<CssRuleLike> | null };
@@ -93,8 +100,10 @@ const result = await Bun.build({
   external: ["react", "@decky/ui"],
 });
 if (!result.success) throw new Error(result.logs.map((log) => log.message).join("\n"));
+const packageJson = JSON.parse(await readFile(resolve(sourceDir, "package.json"), "utf8"));
 await Promise.all([
   writeFile(resolve(outdir, "index.d.ts"), declaration),
-  writeFile(resolve(outdir, "package.json"), `${JSON.stringify(JSON.parse(await readFile(resolve(sourceDir, "package.json"), "utf8")), null, 2)}\n`),
-  writeFile(resolve(outdir, "README.md"), await readFile(resolve(sourceDir, "README.md"), "utf8")),
+  writeFile(resolve(outdir, "package.json"), `${JSON.stringify(packageJson, null, 2)}\n`),
+  // The repository's link moves only after the release exists; the packaged copy names its own version.
+  writeFile(resolve(outdir, "README.md"), setInstallVersion(await readFile(resolve(sourceDir, "README.md"), "utf8"), packageJson.version)),
 ]);

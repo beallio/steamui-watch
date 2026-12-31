@@ -1,19 +1,9 @@
 import * as React from "react";
 import * as DeckyUI from "@decky/ui";
 import { SteamIcon } from "./icons";
+import { tokens } from "./tokens";
 
-// Steam Deck GamepadUI color variables, with fallbacks where Steam does not set them.
-const COLORS = {
-  textPrimary: "var(--gpSystemLightestGrey, #dcdedf)",
-  textBody: "var(--gpSystemLighterGrey, #b8bcbf)",
-  textSub: "var(--gpSystemLightGrey, #8b929a)",
-  rule: "rgba(103, 112, 123, 0.3)",
-};
-const FOCUS_CLASS = "decky-extras-focus";
-// A plain Focusable has no gamepad focus ring of its own; Steam's controls do. The doubled class outranks
-// Steam's `div:focus { outline: none }`.
-const FOCUS_CSS = `.${FOCUS_CLASS}.${FOCUS_CLASS}{outline:2px solid rgba(255,255,255,0.8);outline-offset:2px;border-radius:4px}`;
-const CAPS: React.CSSProperties = { fontSize: 12, fontWeight: 700, lineHeight: "22px", letterSpacing: "0.5px", textTransform: "uppercase" };
+const { color, text, focusRing } = tokens;
 const h = React.createElement;
 
 export type SortOption<T extends string = string> = { label: string; value: T };
@@ -73,15 +63,15 @@ export function ListHeader<T extends string = string>(props: ListHeaderProps<T>)
     if (next !== undefined) onSortChange?.(next);
   };
   const button = (extra: Record<string, unknown>, ...children: React.ReactNode[]) => h(Focusable, {
-    role: "button", focusClassName: FOCUS_CLASS, ...extra,
+    role: "button", focusClassName: focusRing.className, ...extra,
     style: { display: "flex", alignItems: "center", height: 28, cursor: "pointer", flexShrink: 0, ...(extra.style as object) },
   }, ...children);
   return h(React.Fragment, null,
-    h("style", null, FOCUS_CSS),
+    h("style", null, focusRing.css),
     h(Focusable, { style: { display: "flex", alignItems: "center", padding: "8px 8px 0" } },
-      h("span", { style: { color: COLORS.textPrimary, fontSize: 16, fontWeight: 500, lineHeight: "20px", whiteSpace: "nowrap" } }, label),
-      count === undefined ? null : h("span", { style: { color: COLORS.textSub, fontSize: 16, fontWeight: 500, lineHeight: "20px", marginLeft: 8 } }, count),
-      h("div", { "aria-hidden": true, style: { flexGrow: 1, height: 2, margin: "0 10px", backgroundColor: COLORS.rule } }),
+      h("span", { style: { ...text.title, color: color.textPrimary, whiteSpace: "nowrap" } }, label),
+      count === undefined ? null : h("span", { style: { ...text.title, color: color.textSecondary, marginLeft: 8 } }, count),
+      h("div", { "aria-hidden": true, style: { flexGrow: 1, height: 2, margin: "0 10px", backgroundColor: color.divider } }),
       show.selector
         ? button({ "aria-label": current, onActivate: cycle },
           h("span", { style: { marginRight: 8, display: "flex" } }, h(SteamIcon, { name: "SortByGeneric", size: 16 })),
@@ -116,12 +106,12 @@ export function DetailRow({ title, details, value, actions }: DetailRowProps): R
   const maintainX = (DeckyUI as { NavEntryPositionPreferences?: { MAINTAIN_X?: number } }).NavEntryPositionPreferences?.MAINTAIN_X ?? 2;
   return h("div", { style: { display: "flex", alignItems: "center", minHeight: 58, padding: "6px 8px" } },
     h("div", { style: { display: "flex", flexDirection: "column", flexGrow: 1, minWidth: 0 } },
-      h("div", { style: { color: COLORS.textPrimary, fontSize: 16, fontWeight: 500, lineHeight: "20px", marginBottom: 4 } }, title),
+      h("div", { style: { ...text.title, color: color.textPrimary, marginBottom: 4 } }, title),
       details?.length
-        ? h("div", { style: { ...CAPS, color: COLORS.textSub } }, ...details.flatMap((item, index) => [
+        ? h("div", { style: { ...text.caps, color: color.textSecondary } }, ...details.flatMap((item, index) => [
           index ? " · " : null,
           item.icon
-            ? h("span", { key: `icon-${index}`, style: { display: "inline-flex", verticalAlign: -3, marginRight: 4, color: COLORS.textBody } },
+            ? h("span", { key: `icon-${index}`, style: { display: "inline-flex", verticalAlign: -3, marginRight: 4, color: color.textBody } },
               h(SteamIcon, { name: item.icon, size: 16 }))
             : null,
           h(React.Fragment, { key: `text-${index}` }, item.text),
@@ -130,7 +120,7 @@ export function DetailRow({ title, details, value, actions }: DetailRowProps): R
     ),
     value === undefined || value === null
       ? null
-      : h("span", { style: { ...CAPS, color: COLORS.textPrimary, whiteSpace: "nowrap", maxWidth: "35%", overflow: "hidden", textOverflow: "ellipsis", margin: "0 8px", flexShrink: 0 } }, value),
+      : h("span", { style: { ...text.caps, color: color.textPrimary, whiteSpace: "nowrap", maxWidth: "35%", overflow: "hidden", textOverflow: "ellipsis", margin: "0 8px", flexShrink: 0 } }, value),
     actions ? h(Focusable, { style: { display: "flex", gap: 8, height: 40, flexShrink: 0 }, navEntryPreferPosition: maintainX }, actions) : null,
   );
 }

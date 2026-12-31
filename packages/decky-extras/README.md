@@ -114,6 +114,29 @@ import { DialogButton } from "@decky/ui";
 
 Each details item can name a Steam icon. The actions sit in one gamepad group: moving down from a column keeps the controller near the same horizontal position. Header controls show a white focus ring.
 
+### Design tokens
+
+`tokens` holds the colors, text styles and focus ring that the patterns use, so your own layouts can match them:
+
+- `tokens.color`: `textPrimary`, `textBody`, `textSecondary` and `divider`. The text colors use Steam's CSS variables (`--gpSystem…`) where they are set, and otherwise fixed Steam greys. Steam Stable 1797911173 did not set these variables in Gaming Mode, so it showed the fixed colors.
+- `tokens.text`: `title` and `caps`, as React style objects without a color.
+- `tokens.focusRing`: a `className` and its `css` rule. A plain `Focusable` shows no focus ring of its own. Render the rule once in a `<style>`, and pass the class as `focusClassName`.
+
+```tsx
+import { tokens } from "@beallio/decky-extras";
+import { Focusable } from "@decky/ui";
+
+<>
+  <style>{tokens.focusRing.css}</style>
+  <Focusable focusClassName={tokens.focusRing.className} onActivate={open}>
+    <div style={{ ...tokens.text.title, color: tokens.color.textPrimary }}>Cloud saves</div>
+    <div style={{ ...tokens.text.caps, color: tokens.color.textSecondary }}>3 files</div>
+  </Focusable>
+</>
+```
+
+The names follow semver. Read the values, but do not change them: the patterns use the same object.
+
 ### Steam CSS class candidates
 
 Plugins that style or query Steam's hashed CSS classes can resolve active class names directly from Steam's loaded `/css/` stylesheets without depending on CSS Loader:
