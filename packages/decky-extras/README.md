@@ -9,7 +9,7 @@ New to the package? Read the [guide with examples of what to build](https://gith
 Install the immutable package tarball as a dependency (no npm login is required):
 
 ```sh
-npm install https://github.com/beallio/steamui-watch/releases/download/decky-extras-v0.7.1/beallio-decky-extras-0.7.1.tgz
+npm install https://github.com/beallio/steamui-watch/releases/download/decky-extras-v0.8.0/beallio-decky-extras-0.8.0.tgz
 ```
 
 Keep `react` and `@decky/ui` as the plugin's runtime peers. The standard Decky Rollup setup maps `react` to Steam's `SP_REACT` and `@decky/ui` to the installed Decky frontend library; bundle `@beallio/decky-extras` itself into the plugin. The supported minimum is official `@decky/ui` 4.15.1 (public `createModuleMapping`) and React 16.8 (hooks and `forwardRef`); `@decky/ui` 5.x also works. On Steam ES-module clients, the package uses `createScopeMapping` when available; official 4.x clients fall back to `createModuleMapping`. Finder text atoms support both quote styles used in Steam bundles. The package does not import a bundled copy of either peer.
